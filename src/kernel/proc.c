@@ -176,16 +176,26 @@ found:
   return p;
 }
 
-// Detach resources from p and reset its slot to UNUSED.
-// Caller must hold p->lock. Returned resources must be freed
-// without holding spinlocks whenever possible.
 static void
-detachproc(struct proc *p, struct trapframe **tf_out,
-           pagetable_t *pt_out, uint64 *sz_out)
+releaseproc_mem(struct trapframe *tf, pagetable_t pt, uint64 sz)
 {
-  *tf_out = p->trapframe;
-  *pt_out = p->pagetable;
-  *sz_out = p->sz;
+  if(pt)
+    proc_freepagetable(pt, sz);
+  if(tf)
+    kfree((void*)tf);
+}
+
+// free a proc structure and any remaining data hanging from it.
+// For ZOMBIEs, kexit() has already released trapframe/pagetable,
+// so this only resets the proc slot in O(1).
+// p->lock must be held.
+static void
+freeproc(struct proc *p)
+{
+  struct trapframe *tf = p->trapframe;
+  pagetable_t pt = p->pagetable;
+  uint64 sz = p->sz;
+
   p->trapframe = 0;
   p->pagetable = 0;
   p->sz = 0;
@@ -197,28 +207,7 @@ detachproc(struct proc *p, struct trapframe **tf_out,
   p->killed = 0;
   p->xstate = 0;
   p->state = UNUSED;
-}
 
-static void
-releaseproc_mem(struct trapframe *tf, pagetable_t pt, uint64 sz)
-{
-  if(tf)
-    kfree((void*)tf);
-  if(pt)
-    proc_freepagetable(pt, sz);
-}
-
-// free a proc structure and the data hanging from it,
-// including user pages.
-// p->lock must be held.
-static void
-freeproc(struct proc *p)
-{
-  struct trapframe *tf;
-  pagetable_t pt;
-  uint64 sz;
-
-  detachproc(p, &tf, &pt, &sz);
   releaseproc_mem(tf, pt, sz);
 }
 
@@ -461,12 +450,10 @@ kwait(uint64 addr)
 
         havekids = 1;
         if(pp->state == ZOMBIE){
-          // Found one. Release locks before copyout() and freeing
-          // potentially large user page tables.
+          // Found one. Release locks before copyout() (may trigger lazy vmfault).
+          // User pagetable and trapframe were already released in kexit(),
+          // so freeproc(pp) only resets the proc slot in O(1).
           int xstate = pp->xstate;
-          struct trapframe *tf = 0;
-          pagetable_t pt = 0;
-          uint64 sz = 0;
           pid = pp->pid;
 
           if(addr != 0){
@@ -482,10 +469,9 @@ kwait(uint64 addr)
               continue;
             }
           }
-          detachproc(pp, &tf, &pt, &sz);
+          freeproc(pp);
           release(&pp->lock);
           release(&wait_lock);
-          releaseproc_mem(tf, pt, sz);
           return pid;
         }
         release(&pp->lock);
