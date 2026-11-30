@@ -9,6 +9,7 @@ struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct ipc_endpoint;
 
 // bio.c
 void            binit(void);
@@ -29,14 +30,22 @@ void            hal_intr_init(void);
 void            hal_intr_inithart(void);
 uint64          hal_irq_claim(void);
 void            hal_irq_complete(uint64);
+void            hal_irq_enable(int);
+void            hal_irq_disable(int);
+void            hal_irq_mask_pending(int);
+void            hal_irq_complete_on_hart(int, int, int);
 void            hal_send_ipi(int);
 void            hal_boot_secondary(void);
 
 // LoongArch platform helpers.
 void            apicinit(void);
+void            apic_enable_irq(int);
+void            apic_disable_irq(int);
 void            apic_complete(uint64);
 uint64          extioi_claim(void);
 void            extioi_complete(uint64);
+void            extioi_enable_irq(int);
+void            extioi_disable_irq(int);
 void            extioiinit(void);
 
 // console.c
@@ -222,8 +231,11 @@ uint64          vmfault(pagetable_t, uint64, int);
 // plic.c
 void            plicinit(void);
 void            plicinithart(void);
+void            plic_enable_irq(int);
+void            plic_disable_irq(int);
 int             plic_claim(void);
 void            plic_complete(int);
+void            plic_complete_on_hart(int, int);
 
 // virtio_disk.c
 void            virtio_disk_init(void);
@@ -231,6 +243,22 @@ void            virtio_disk_rw(struct buf *, int);
 void            virtio_disk_intr(void);
 int             virtio_disk_pending(void);
 void            virtio_disk_watchdog(void);
+
+// ipc.c
+void            ipcinit(void);
+void            ipc_proc_init(struct proc *);
+void            ipc_proc_fork(struct proc *, struct proc *);
+void            ipc_proc_exit(struct proc *);
+void            ipc_proc_kill(struct proc *, int);
+int             ipc_cap_resolve(struct proc *, int, uint32, struct ipc_endpoint **, uint64 *);
+int             ipc_ep_attach_source(struct ipc_endpoint *, uint64);
+void            ipc_ep_detach_source(struct ipc_endpoint *);
+void            ipc_ep_notify(struct ipc_endpoint *, uint64);
+
+// irq.c
+void            irqinit(void);
+int             irq_dispatch(int);
+void            irq_unbind_ep(struct ipc_endpoint *, uint64);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x)/sizeof((x)[0]))

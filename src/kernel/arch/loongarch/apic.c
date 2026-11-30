@@ -2,14 +2,19 @@
 #include "param.h"
 #include "memlayout.h"
 #include "loongarch.h"
+#include "spinlock.h"
 #include "defs.h"
 
-void
-apic_init(void)
-{
-  uint64 mask = (0x1UL << UART0_IRQ) | (0x1UL << VIRTIO0_IRQ);
+static struct spinlock apic_lock;
+static uint64 apic_enabled_mask;
 
-  *(volatile uint64*)(LS7A_INT_MASK_REG) = ~mask;
+void
+apicinit(void)
+{
+  initlock(&apic_lock, "apic");
+  apic_enabled_mask = (0x1UL << UART0_IRQ) | (0x1UL << VIRTIO0_IRQ);
+
+  *(volatile uint64*)(LS7A_INT_MASK_REG) = ~apic_enabled_mask;
 
   *(volatile uint64*)(LS7A_INT_EDGE_REG) = (0x1UL << UART0_IRQ);
 
@@ -17,13 +22,31 @@ apic_init(void)
   *(volatile uint8*)(LS7A_INT_HTMSI_VEC_REG + VIRTIO0_IRQ) = VIRTIO0_IRQ;
 
   *(volatile uint64*)(LS7A_INT_POL_REG) = 0x0UL;
-
 }
 
 void
-apicinit(void)
+apic_enable_irq(int irq)
 {
-  apic_init();
+  if(irq <= 0 || irq >= 64)
+    return;
+
+  acquire(&apic_lock);
+  *(volatile uint8*)(LS7A_INT_HTMSI_VEC_REG + irq) = (uint8)irq;
+  apic_enabled_mask |= (1UL << irq);
+  *(volatile uint64*)(LS7A_INT_MASK_REG) = ~apic_enabled_mask;
+  release(&apic_lock);
+}
+
+void
+apic_disable_irq(int irq)
+{
+  if(irq <= 0 || irq >= 64)
+    return;
+
+  acquire(&apic_lock);
+  apic_enabled_mask &= ~(1UL << irq);
+  *(volatile uint64*)(LS7A_INT_MASK_REG) = ~apic_enabled_mask;
+  release(&apic_lock);
 }
 
 void

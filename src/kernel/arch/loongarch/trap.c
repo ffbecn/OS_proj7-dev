@@ -4,6 +4,7 @@
 #include "loongarch.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "irq.h"
 #include "defs.h"
 
 struct spinlock tickslock;
@@ -178,6 +179,7 @@ clockintr()
   ticks++;
   wakeup(&ticks);
   release(&tickslock);
+  irq_dispatch(IRQ_TIMER);
 }
 
 int
@@ -192,7 +194,16 @@ devintr()
     uint64 irq = hal_irq_claim();
     uint64 handled = 0;
 
-    if(irq & (1UL << UART0_IRQ)){
+    // Route any external IRQs bound to user-space drivers first.
+    uint64 rem = irq;
+    while(rem){
+      int i = __builtin_ctzll(rem);
+      rem &= rem - 1;
+      if(i > 0 && irq_dispatch(i))
+        handled |= (1UL << i);
+    }
+
+    if((irq & ~handled) & (1UL << UART0_IRQ)){
       handled |= (1UL << UART0_IRQ);
       // UART0 is edge-triggered at the LS7A APIC; drain and re-check
       // after ACK so a late RX byte or TX-idle edge is never lost.
@@ -201,7 +212,7 @@ devintr()
         hal_irq_complete(1UL << UART0_IRQ);
       } while(uart_rx_pending() || uart_tx_pending());
     }
-    if(irq & (1UL << VIRTIO0_IRQ)){
+    if((irq & ~handled) & (1UL << VIRTIO0_IRQ)){
       handled |= (1UL << VIRTIO0_IRQ);
       // With legacy INTx signalling, a completion that arrives while
       // the previous one is being acknowledged can be swallowed by
