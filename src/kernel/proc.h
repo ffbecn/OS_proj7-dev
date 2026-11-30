@@ -125,7 +125,19 @@ struct trapframe {
 };
 #endif
 
-enum procstate { UNUSED, USED, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
+#include "ipc.h"
+
+enum procstate {
+  UNUSED,
+  USED,
+  SLEEPING,
+  RUNNABLE,
+  RUNNING,
+  ZOMBIE,
+  BLOCKED_SEND,
+  BLOCKED_RECV,
+  BLOCKED_REPLY
+};
 
 #define PFLAG_SERVICE (1 << 0)  // resident microkernel service slot
 
@@ -153,4 +165,17 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+
+  // Microkernel IPC state
+  struct ipc_cap ipc_caps[NOIPC];     // Endpoint capability table
+  struct ipc_request_msg ipc_buf;             // Kernel staging request/notify message slot
+  struct ipc_reply_msg ipc_reply_buf; // Kernel staging reply message slot
+  int ipc_ret;                        // Wakeup status code (0 or EIPC_*)
+  int ipc_need_reply;                 // 1 if blocked via ipc_call
+  struct proc *ipc_qnext;             // Intrusive ep->sendq / ep->recvq link
+  struct ipc_endpoint *ipc_wait_ep;   // Endpoint currently blocked on
+  struct ipc_reply_slot ipc_replies[NIPC_REPLY]; // Pending callers awaiting our reply
+  uint64 ipc_reply_gen;               // Monotonic generation for rcvid minting
+  struct proc *ipc_replier;           // Server we are waiting on in BLOCKED_REPLY
+  int ipc_reply_slot;                 // Our slot index in ipc_replier->ipc_replies[]
 };

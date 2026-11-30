@@ -34,6 +34,33 @@ hal_irq_complete(uint64 irq)
 }
 
 void
+hal_irq_enable(int irq)
+{
+  plic_enable_irq(irq);
+}
+
+void
+hal_irq_disable(int irq)
+{
+  plic_disable_irq(irq);
+}
+
+void
+hal_irq_mask_pending(int irq)
+{
+  // RISC-V PLIC claim() already suppresses further delivery of this IRQ
+  // until plic_complete_on_hart() is called.
+  (void)irq;
+}
+
+void
+hal_irq_complete_on_hart(int hart, int irq, int reenable)
+{
+  (void)reenable;
+  plic_complete_on_hart(hart, irq);
+}
+
+void
 hal_send_ipi(int cpu)
 {
   if(cpu < 0 || cpu >= NCPU)

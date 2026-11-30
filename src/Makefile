@@ -25,7 +25,9 @@ COMMON_OBJS = \
   $K/file.o \
   $K/pipe.o \
   $K/exec.o \
-  $K/sysfile.o
+  $K/sysfile.o \
+  $K/ipc.o \
+  $K/irq.o
 
 ifeq ($(ARCH),riscv)
 ARCH_OBJS = \
@@ -242,6 +244,9 @@ UPROGS=\
 	$(BUILD)/$U/_logstress\
 	$(BUILD)/$U/_forphan\
 	$(BUILD)/$U/_dorphan\
+	$(BUILD)/$U/_ipctest\
+	$(BUILD)/$U/_ctrd\
+	$(BUILD)/$U/_ctrcli\
 
 EXT2_BLOCKS := $(shell awk '/^#define[[:space:]]+EXT2SIZE/{print $$3}' $K/param.h)
 

@@ -39,6 +39,49 @@ hal_irq_complete(uint64 irq)
   extioi_complete(irq);
 }
 
+void
+hal_irq_enable(int irq)
+{
+  apic_enable_irq(irq);
+  extioi_enable_irq(irq);
+}
+
+void
+hal_irq_disable(int irq)
+{
+  extioi_disable_irq(irq);
+  apic_disable_irq(irq);
+}
+
+void
+hal_irq_mask_pending(int irq)
+{
+  if(irq <= 0 || irq >= 64)
+    return;
+  // Unlike RISC-V PLIC, EXTIOI claim does not mask level-triggered IRQs.
+  // Mask at the controllers and clear the latched EXTIOI ISR bit until the
+  // user-space driver completes the IRQ via irq_ack().
+  extioi_disable_irq(irq);
+  apic_disable_irq(irq);
+  extioi_complete(1UL << irq);
+}
+
+void
+hal_irq_complete_on_hart(int hart, int irq, int reenable)
+{
+  (void)hart;
+  if(irq <= 0 || irq >= 64)
+    return;
+  uint64 bit = 1UL << irq;
+  if(irq != UART0_IRQ)
+    apic_complete(bit);
+  extioi_complete(bit);
+  if(reenable){
+    apic_enable_irq(irq);
+    extioi_enable_irq(irq);
+  }
+}
+
 static int la_ncpus = 1;
 
 void

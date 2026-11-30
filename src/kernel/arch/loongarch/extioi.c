@@ -2,11 +2,18 @@
 #include "param.h"
 #include "memlayout.h"
 #include "loongarch.h"
+#include "spinlock.h"
 #include "defs.h"
+
+static struct spinlock extioi_lock;
+static uint64 extioi_enabled_mask;
 
 void extioi_init(void)
 {
-    iocsr_writeq((0x1UL << UART0_IRQ) | (0x1UL << VIRTIO0_IRQ),
+    initlock(&extioi_lock, "extioi");
+    extioi_enabled_mask = (0x1UL << UART0_IRQ) | (0x1UL << VIRTIO0_IRQ);
+
+    iocsr_writeq(extioi_enabled_mask,
                  LOONGARCH_IOCSR_EXTIOI_EN_BASE);
 
     iocsr_writeq(0x01UL,LOONGARCH_IOCSR_EXTIOI_MAP_BASE);
@@ -20,6 +27,30 @@ void
 extioiinit(void)
 {
     extioi_init();
+}
+
+void
+extioi_enable_irq(int irq)
+{
+    if(irq <= 0 || irq >= 64)
+        return;
+
+    acquire(&extioi_lock);
+    extioi_enabled_mask |= (1UL << irq);
+    iocsr_writeq(extioi_enabled_mask, LOONGARCH_IOCSR_EXTIOI_EN_BASE);
+    release(&extioi_lock);
+}
+
+void
+extioi_disable_irq(int irq)
+{
+    if(irq <= 0 || irq >= 64)
+        return;
+
+    acquire(&extioi_lock);
+    extioi_enabled_mask &= ~(1UL << irq);
+    iocsr_writeq(extioi_enabled_mask, LOONGARCH_IOCSR_EXTIOI_EN_BASE);
+    release(&extioi_lock);
 }
 
 uint64
