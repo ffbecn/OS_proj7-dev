@@ -30,6 +30,7 @@ main()
     iinit();         // inode table
     fileinit();      // file table
     vfsinit();       // virtual file system
+    initramfsinit(); // read-only in-memory cpio boot archive
     hal_disk_init(); // emulated hard disk
     userinit();      // first user process
     __sync_synchronize();

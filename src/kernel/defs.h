@@ -10,6 +10,11 @@ struct sleeplock;
 struct stat;
 struct superblock;
 struct ipc_endpoint;
+struct initramfs_entry;
+
+// initramfs.c
+void            initramfsinit(void);
+int             initramfs_lookup(const char*, struct initramfs_entry*);
 
 // bio.c
 void            binit(void);

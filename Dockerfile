@@ -6,16 +6,16 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 
 # 构建与测试依赖（与 AGENTS.md 第 3 节一致）：
-#   make/gcc/python3/perl/bc/expect  - 构建系统与测试驱动
-#   e2fsprogs                        - mkfs.ext2 / debugfs，制作 ext2 测试镜像
-#   gcc-riscv64-unknown-elf          - RISC-V 裸机交叉工具链（src/Makefile 首选）
-#   gcc-riscv64-linux-gnu            - RISC-V 备用工具链前缀
-#   gcc-14-loongarch64-linux-gnu     - LoongArch64 交叉工具链（src/Makefile 支持 -gcc-14 后缀回退）
-#   qemu-system-misc                 - qemu-system-riscv64 / qemu-system-loongarch64（QEMU 8.2 >= 7.2）
-#   qemu-system-riscv                - 新版发行版拆分出的 RISC-V 包（存在才装）
-#   gdb-multiarch                    - make qemu-gdb 调试
+#   make/gcc/python3/perl/bc/expect/cpio - 构建系统、initramfs 打包与测试驱动
+#   e2fsprogs                            - mkfs.ext2 / debugfs，制作 ext2 测试镜像
+#   gcc-riscv64-unknown-elf              - RISC-V 裸机交叉工具链（src/Makefile 首选）
+#   gcc-riscv64-linux-gnu                - RISC-V 备用工具链前缀
+#   gcc-14-loongarch64-linux-gnu         - LoongArch64 交叉工具链（src/Makefile 支持 -gcc-14 后缀回退）
+#   qemu-system-misc                     - qemu-system-riscv64 / qemu-system-loongarch64（QEMU 8.2 >= 7.2）
+#   qemu-system-riscv                    - 新版发行版拆分出的 RISC-V 包（存在才装）
+#   gdb-multiarch                        - make qemu-gdb 调试
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    make gcc libc6-dev python3 perl bc expect \
+    make gcc libc6-dev python3 perl bc expect cpio \
     e2fsprogs \
     gcc-riscv64-unknown-elf gcc-riscv64-linux-gnu \
     gcc-14-loongarch64-linux-gnu \

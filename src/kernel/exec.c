@@ -6,8 +6,14 @@
 #include "proc.h"
 #include "defs.h"
 #include "elf.h"
+#include "initramfs.h"
 
-static int loadseg(pde_t *, uint64, struct inode *, uint, uint);
+struct elf_source {
+  int (*read_at)(void *ctx, uchar *dst, uint64 off, uint64 n);
+  void *ctx;
+};
+
+static int loadseg(pagetable_t, uint64, struct elf_source *, uint64, uint64);
 
 // map ELF permissions to PTE permission bits.
 uint64
@@ -23,64 +29,53 @@ flags2perm(int flags)
   return perm;
 }
 
-//
-// the implementation of the exec() system call
-//
-int
-kexec(char *path, char **argv)
+static int
+mem_elf_read(void *ctx, uchar *dst, uint64 off, uint64 n)
 {
-  char *s, *last;
-  int i, has_load = 0, entry_ok = 0;
-  uint64 off;
-  uint64 argc, sz = 0, sp, ustack[MAXARG], stackbase;
-  struct elfhdr elf;
-  struct inode *ip;
-  struct proghdr ph;
-  pagetable_t pagetable = 0, oldpagetable;
-  struct proc *p = myproc();
-
-  begin_op();
-
-  // Open the executable file.
-  ip = namei(path);
-  if(ip == 0 && path[0] != '/'){
-    // Bare command names (no '/') fall back to the root directory,
-    // so programs installed in "/" work from any working directory.
-    int i, slash;
-    char rootpath[MAXPATH];
-
-    slash = 0;
-    for(i = 0; path[i]; i++)
-      if(path[i] == '/')
-        slash = 1;
-    if(!slash && strlen(path) + 2 <= sizeof(rootpath)){
-      rootpath[0] = '/';
-      safestrcpy(rootpath + 1, path, sizeof(rootpath) - 1);
-      ip = namei(rootpath);
-    }
-  }
-  if(ip == 0){
-    end_op();
+  const struct initramfs_entry *ent = (const struct initramfs_entry *)ctx;
+  if(off > ent->size || n > ent->size - off)
     return -1;
-  }
-  ilock(ip);
+  if(n > 0)
+    memmove(dst, ent->data + off, (uint)n);
+  return 0;
+}
 
-  // Read the ELF header.
-  if(vfs_readi(ip, 0, (uint64)&elf, 0, sizeof(elf)) != sizeof(elf))
+static int
+vfs_elf_read(void *ctx, uchar *dst, uint64 off, uint64 n)
+{
+  struct inode *ip = (struct inode *)ctx;
+  if(off > 0xffffffffULL || n > 0xffffffffULL || off + n < off)
+    return -1;
+  if(vfs_readi(ip, 0, (uint64)dst, (uint)off, (uint)n) != (int)n)
+    return -1;
+  return 0;
+}
+
+// Parse an ELF binary from an abstract byte source and load its segments
+// into a freshly allocated user page table.
+static int
+load_elf_image(struct proc *p, struct elf_source *src,
+               pagetable_t *pt_out, uint64 *sz_out, uint64 *entry_out)
+{
+  int i, has_load = 0, entry_ok = 0;
+  uint64 off, sz = 0;
+  struct elfhdr elf;
+  struct proghdr ph;
+  pagetable_t pagetable = 0;
+
+  if(src->read_at(src->ctx, (uchar *)&elf, 0, sizeof(elf)) < 0)
     goto bad;
 
-  // Is this really an ELF file?
   if(elf.magic != ELF_MAGIC || elf.phentsize != sizeof(ph) || elf.phnum == 0)
     goto bad;
 
   if((pagetable = proc_pagetable(p)) == 0)
     goto bad;
 
-  // Load program into memory.
   for(i = 0, off = elf.phoff; i < elf.phnum; i++, off += sizeof(ph)){
     if(off > 0xffffffffULL || off + sizeof(ph) < off)
       goto bad;
-    if(vfs_readi(ip, 0, (uint64)&ph, (uint)off, sizeof(ph)) != sizeof(ph))
+    if(src->read_at(src->ctx, (uchar *)&ph, off, sizeof(ph)) < 0)
       goto bad;
     if(ph.type != ELF_PROG_LOAD)
       continue;
@@ -97,7 +92,7 @@ kexec(char *path, char **argv)
     if((sz1 = uvmalloc(pagetable, sz, ph.vaddr + ph.memsz, flags2perm(ph.flags))) == 0)
       goto bad;
     sz = sz1;
-    if(loadseg(pagetable, ph.vaddr, ip, (uint)ph.off, (uint)ph.filesz) < 0)
+    if(loadseg(pagetable, ph.vaddr, src, ph.off, ph.filesz) < 0)
       goto bad;
     has_load = 1;
     if((ph.flags & 0x1) && elf.entry >= ph.vaddr &&
@@ -106,9 +101,91 @@ kexec(char *path, char **argv)
   }
   if(!has_load || !entry_ok)
     goto bad;
+
+  *pt_out = pagetable;
+  *sz_out = sz;
+  *entry_out = elf.entry;
+  return 0;
+
+ bad:
+  if(pagetable)
+    proc_freepagetable(pagetable, sz);
+  return -1;
+}
+
+static int
+exec_load_from_vfs(struct proc *p, char *path,
+                   pagetable_t *pt_out, uint64 *sz_out, uint64 *entry_out)
+{
+  struct inode *ip;
+  struct elf_source src;
+  int rc;
+
+  begin_op();
+
+  ip = namei(path);
+  if(ip == 0 && path[0] != '/'){
+    // Bare command names (no '/') fall back to the root directory,
+    // so programs installed in "/" work from any working directory.
+    int i, slash = 0;
+    char rootpath[MAXPATH];
+
+    for(i = 0; path[i]; i++)
+      if(path[i] == '/')
+        slash = 1;
+    if(!slash && strlen(path) + 2 <= sizeof(rootpath)){
+      rootpath[0] = '/';
+      safestrcpy(rootpath + 1, path, sizeof(rootpath) - 1);
+      ip = namei(rootpath);
+    }
+  }
+  if(ip == 0){
+    end_op();
+    return -1;
+  }
+
+  ilock(ip);
+  src.read_at = vfs_elf_read;
+  src.ctx = ip;
+  rc = load_elf_image(p, &src, pt_out, sz_out, entry_out);
   iunlockput(ip);
   end_op();
-  ip = 0;
+  return rc;
+}
+
+static int
+exec_load_from_initramfs(struct proc *p, char *path,
+                         pagetable_t *pt_out, uint64 *sz_out, uint64 *entry_out)
+{
+  struct initramfs_entry ent;
+  struct elf_source src;
+
+  if(initramfs_lookup(path, &ent) < 0)
+    return -1;
+  src.read_at = mem_elf_read;
+  src.ctx = &ent;
+  return load_elf_image(p, &src, pt_out, sz_out, entry_out);
+}
+
+//
+// the implementation of the exec() system call
+//
+int
+kexec(char *path, char **argv)
+{
+  char *s, *last;
+  uint64 argc, sz = 0, sp, ustack[MAXARG], stackbase, entry = 0;
+  pagetable_t pagetable = 0, oldpagetable;
+  struct proc *p = myproc();
+
+  if(strncmp(path, "/boot/", 6) == 0){
+    char *initramfs_path = path + 6;
+    if (exec_load_from_initramfs(p, initramfs_path, &pagetable, &sz, &entry) < 0)
+      return -1;
+  } else {
+    if(exec_load_from_vfs(p, path, &pagetable, &sz, &entry) < 0)
+      return -1;
+  }
 
   p = myproc();
   uint64 oldsz = p->sz;
@@ -162,15 +239,15 @@ kexec(char *path, char **argv)
     if(*s == '/')
       last = s+1;
   safestrcpy(p->name, last, sizeof(p->name));
-    
+
   // Commit to the user image.
   oldpagetable = p->pagetable;
   p->pagetable = pagetable;
   p->sz = sz;
 #ifdef ARCH_LOONGARCH
-  p->trapframe->era = elf.entry;  // initial program counter = main
+  p->trapframe->era = entry;  // initial program counter = main
 #else
-  p->trapframe->epc = elf.entry;  // initial program counter = main
+  p->trapframe->epc = entry;  // initial program counter = main
 #endif
   p->trapframe->sp = sp; // initial stack pointer
   proc_freepagetable(oldpagetable, oldsz);
@@ -180,10 +257,6 @@ kexec(char *path, char **argv)
  bad:
   if(pagetable)
     proc_freepagetable(pagetable, sz);
-  if(ip){
-    iunlockput(ip);
-    end_op();
-  }
   return -1;
 }
 
@@ -192,9 +265,9 @@ kexec(char *path, char **argv)
 // and the pages from va to va+sz must already be mapped.
 // Returns 0 on success, -1 on failure.
 static int
-loadseg(pagetable_t pagetable, uint64 va, struct inode *ip, uint offset, uint sz)
+loadseg(pagetable_t pagetable, uint64 va, struct elf_source *src, uint64 offset, uint64 sz)
 {
-  uint i, n;
+  uint64 i, n;
   uint64 pa;
 
   for(i = 0; i < sz; i += PGSIZE){
@@ -208,9 +281,9 @@ loadseg(pagetable_t pagetable, uint64 va, struct inode *ip, uint offset, uint sz
 #ifdef ARCH_LOONGARCH
     pa |= DMWIN_MASK;
 #endif
-    if(vfs_readi(ip, 0, (uint64)pa, offset+i, n) != n)
+    if(src->read_at(src->ctx, (uchar *)pa, offset + i, n) < 0)
       return -1;
   }
-  
+
   return 0;
 }
