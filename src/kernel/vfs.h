@@ -27,6 +27,7 @@ enum mount_state {
 // Per-inode operations. Each filesystem backend provides its own table.
 struct inode_ops {
   int  (*read)(struct inode *ip, int user_dst, uint64 dst, uint off, uint n);
+  int  (*readdir)(struct inode *ip, int user_dst, uint64 dst, uint *off, uint n);
   int  (*write)(struct inode *ip, int user_src, uint64 src, uint off, uint n);
   void (*stat)(struct inode *ip, struct stat *st);
   void (*trunc)(struct inode *ip);

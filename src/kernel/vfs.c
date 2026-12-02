@@ -345,10 +345,14 @@ vfs_umount(char *path)
     goto bad;
   }
 
+  acquire(&mtable.lock);
   root = mnt->root;
   mountpoint = mnt->mountpoint;
   mntparent = mnt->parent;
   ops = mnt->fsops;
+  mnt->root = 0;
+  mnt->parent = 0;
+  release(&mtable.lock);
 
   iput(root);
   ops->unmount(mnt);
@@ -455,8 +459,7 @@ vfs_lookup(struct inode *dp, char *name)
     for(i = 1; i < NMOUNT; i++){
       mnt = &mtable.mount[i];
       if((mnt->state == MOUNTED || mnt->state == MOUNT_UNMOUNTING) &&
-         mnt->root != 0 && mnt->parent != 0 &&
-         mnt->root->dev == dp->dev && mnt->root->inum == dp->inum){
+         mnt->root == dp && mnt->parent != 0){
         parent = mnt->parent;
         mnt->readers++;
         release(&mtable.lock);
@@ -505,6 +508,20 @@ vfs_readi(struct inode *ip, int user_dst, uint64 dst, uint off, uint n)
   if(ip == 0 || ip->ops == 0 || ip->ops->read == 0)
     return -1;
   return ip->ops->read(ip, user_dst, dst, off, n);
+}
+
+int
+vfs_readdir(struct inode *ip, int user_dst, uint64 dst, uint *off, uint n)
+{
+  int r;
+
+  if(ip == 0 || ip->ops == 0)
+    return -1;
+  if(ip->ops->readdir)
+    return ip->ops->readdir(ip, user_dst, dst, off, n);
+  if((r = vfs_readi(ip, user_dst, dst, *off, n)) > 0)
+    *off += r;
+  return r;
 }
 
 int

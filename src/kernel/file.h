@@ -20,6 +20,7 @@ struct inode {
   uint dev;           // Device number
   uint inum;          // Inode number
   int ref;            // Reference count
+  int unhashed;       // Detached from iget() lookup (protected by itable.lock)
   struct sleeplock lock; // protects everything below here
   int valid;          // inode has been read from disk?
 

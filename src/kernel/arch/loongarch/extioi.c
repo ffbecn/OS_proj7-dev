@@ -18,7 +18,10 @@ void extioi_init(void)
 
     iocsr_writeq(0x01UL,LOONGARCH_IOCSR_EXTIOI_MAP_BASE);
 
-    iocsr_writeq(0x10000UL,LOONGARCH_IOCSR_EXTIOI_ROUTE_BASE);
+    iocsr_writeq(0x1UL << ((UART0_IRQ % 8) * 8),
+                 LOONGARCH_IOCSR_EXTIOI_ROUTE_BASE + (UART0_IRQ & ~7UL));
+    iocsr_writeq(0x1UL << ((VIRTIO0_IRQ % 8) * 8),
+                 LOONGARCH_IOCSR_EXTIOI_ROUTE_BASE + (VIRTIO0_IRQ & ~7UL));
 
     iocsr_writeq(0x1,LOONGARCH_IOCSR_EXRIOI_NODETYPE_BASE);
 }
