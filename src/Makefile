@@ -273,6 +273,7 @@ UPROGS=\
 	$(BUILD)/$U/_forphan\
 	$(BUILD)/$U/_dorphan\
 	$(BUILD)/$U/_ipctest\
+	$(BUILD)/$U/_cowtest\
 	$(BUILD)/$U/_ctrd\
 	$(BUILD)/$U/_ctrcli\
 

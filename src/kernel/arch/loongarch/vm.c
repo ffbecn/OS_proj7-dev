@@ -275,7 +275,7 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   pte_t *pte;
   uint64 pa, i;
   uint64 flags;
-  char *mem;
+  int flushed = 0;
 
   for(i = 0; i < sz; i += PGSIZE){
     if((pte = walk(old, i, 0)) == 0)
@@ -284,19 +284,55 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
       continue;
     pa = PTE2PA(*pte);
     flags = PTE_FLAGS(*pte);
-    if((mem = kalloc()) == 0)
-      goto err;
-    memmove(mem, (char*)(pa | DMWIN_MASK), PGSIZE);
-    if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){
-      kfree(mem);
-      goto err;
+    if(flags & PTE_W){
+      flags = (flags & ~(PTE_W | PTE_D)) | PTE_COW;
+      *pte = PA2PTE(pa) | flags;
+      flushed = 1;
     }
+    if(mappages(new, i, PGSIZE, pa, flags) != 0)
+      goto err;
+    kref_inc((void*)(pa | DMWIN_MASK));
   }
+  if(flushed)
+    tlbinit();
   return 0;
 
  err:
+  if(flushed)
+    tlbinit();
   uvmunmap(new, 0, i / PGSIZE, 1);
   return -1;
+}
+
+uint64
+cow_alloc(pagetable_t pagetable, uint64 va)
+{
+  if(va >= MAXVA)
+    return 0;
+  va = PGROUNDDOWN(va);
+
+  pte_t *pte = walk(pagetable, va, 0);
+  if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_PLV) == 0 || (*pte & PTE_COW) == 0)
+    return 0;
+
+  uint64 pa = PTE2PA(*pte);
+  void *kva = (void*)(pa | DMWIN_MASK);
+  if(kref_get(kva) == 1){
+    *pte = (*pte | PTE_W | PTE_D) & ~PTE_COW;
+    invtlb_va(va);
+    return (uint64)kva;
+  }
+
+  char *mem = kalloc();
+  if(mem == 0)
+    return 0;
+  memmove(mem, kva, PGSIZE);
+
+  uint64 flags = (PTE_FLAGS(*pte) | PTE_W | PTE_D) & ~PTE_COW;
+  *pte = PA2PTE(mem) | flags;
+  invtlb_va(va);
+  kfree(kva);
+  return (uint64)mem;
 }
 
 void
@@ -320,14 +356,20 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
     va0 = PGROUNDDOWN(dstva);
     if(va0 >= MAXVA)
       return -1;
-    pa0 = walkaddr(pagetable, va0);
-    if(pa0 == 0){
-      if((pa0 = vmfault(pagetable, va0, 0)) == 0)
-        return -1;
-    }
     pte = walk(pagetable, va0, 0);
-    if(pte == 0 || (*pte & PTE_W) == 0)
+    if(pte == 0 || (*pte & PTE_V) == 0){
+      if(vmfault(pagetable, va0, 0) == 0)
+        return -1;
+      pte = walk(pagetable, va0, 0);
+    } else if((*pte & PTE_COW) && (*pte & PTE_W) == 0){
+      if(cow_alloc(pagetable, va0) == 0)
+        return -1;
+      pte = walk(pagetable, va0, 0);
+    }
+    if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_PLV) == 0 ||
+       (*pte & PTE_W) == 0 || (*pte & PTE_D) == 0)
       return -1;
+    pa0 = PTE2PA(*pte);
     n = PGSIZE - (dstva - va0);
     if(n > len)
       n = len;
