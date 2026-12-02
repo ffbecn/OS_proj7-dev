@@ -4,18 +4,40 @@ description: Install RISC-V, LoongArch64, e2fsprogs, and QEMU dependencies match
 runs:
   using: composite
   steps:
+    - name: Cache toolchain APT packages
+      id: apt-cache
+      uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}/xv6-apt-debs
+        key: xv6-apt-debs-${{ runner.os }}-ubuntu24.04-${{ hashFiles('.github/actions/setup-xv6-toolchain/action.yml') }}
+
     - name: Install cross-toolchains and QEMU
       shell: bash
+      env:
+        DEBIAN_FRONTEND: noninteractive
+        DEB_CACHE_DIR: ${{ runner.temp }}/xv6-apt-debs
       run: |
         set -euo pipefail
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends \
-          make gcc libc6-dev python3 perl bc expect cpio \
-          e2fsprogs \
-          gcc-riscv64-unknown-elf gcc-riscv64-linux-gnu \
-          gcc-14-loongarch64-linux-gnu \
-          qemu-system-misc qemu-utils
-        sudo apt-get install -y --no-install-recommends qemu-system-riscv || true
+        if [ "${{ steps.apt-cache.outputs.cache-hit }}" = "true" ] && compgen -G "${DEB_CACHE_DIR}/*.deb" > /dev/null; then
+          echo "Restoring toolchain packages from cached .deb archives..."
+          if ! sudo dpkg -i "${DEB_CACHE_DIR}"/*.deb; then
+            sudo apt-get update
+            sudo apt-get install -f -y --no-install-recommends
+          fi
+        else
+          mkdir -p "${DEB_CACHE_DIR}"
+          sudo rm -f /var/cache/apt/archives/*.deb
+          sudo apt-get update
+          sudo apt-get -o APT::Keep-Downloaded-Packages=true install -y --no-install-recommends \
+            make gcc libc6-dev python3 perl bc expect cpio \
+            e2fsprogs \
+            gcc-riscv64-unknown-elf gcc-riscv64-linux-gnu \
+            gcc-14-loongarch64-linux-gnu \
+            qemu-system-misc qemu-utils
+          sudo apt-get -o APT::Keep-Downloaded-Packages=true install -y --no-install-recommends qemu-system-riscv || true
+          sudo cp -f /var/cache/apt/archives/*.deb "${DEB_CACHE_DIR}/"
+          sudo chown -R "$USER:$USER" "${DEB_CACHE_DIR}"
+        fi
 
     - name: Verify toolchain environment
       shell: bash
