@@ -30,7 +30,7 @@ extern int devintr();
 #define LA_TIMER_PERIOD_10MS 1000000UL
 #define LA_TIMER_SUBTICKS    10
 
-static uint timer_subticks;
+static uint timer_subticks[NCPU];
 
 static int
 la_page_fault(uint32 ecode, int *read)
@@ -244,18 +244,26 @@ devintr()
   }
 
   if(pending & TI_VEC){
-    if(cpuid() == 0){
-      if(++timer_subticks >= LA_TIMER_SUBTICKS){
-        timer_subticks = 0;
+    int cpu = cpuid();
+    int tick = 0;
+
+    if(++timer_subticks[cpu] >= LA_TIMER_SUBTICKS){
+      timer_subticks[cpu] = 0;
+      tick = 1;
+      if(cpu == 0)
         clockintr();
-      }
+    }
+    if(cpu == 0){
       // Backstop for lost virtio completion interrupts: the timer
       // does not depend on the external interrupt chain.
       virtio_disk_watchdog();
     }
 
-    w_csr_ticlr(r_csr_ticlr() | CSR_TICLR_CLR);
-    ret = 2;
+    w_csr_ticlr(CSR_TICLR_CLR);
+    if(tick)
+      ret = 2;
+    else if(ret == 0)
+      ret = 1;
   }
 
   return ret;
