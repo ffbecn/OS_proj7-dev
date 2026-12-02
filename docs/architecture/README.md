@@ -144,7 +144,7 @@ _Static_assert(sizeof(struct ipc_msg) == 64, "ipc_msg must be 64 bytes");
   1. 校验 `token` 处于活跃在途态且 `req->holder_pid == myproc()->pid`；
   2. 原子递增 `grant->in_use++`，确保客户端并发取消或退出时等待拷贝结束再释放页表；
   3. 校验无溢出边界 `offset <= grant->len && len <= grant->len - offset` 与方向权限（`GRANT_READ` / `GRANT_WRITE`）；
-  4. 按 4 KiB 分片跨页表搬运：用户缓冲调用显式绑定目标进程的 `copyin_proc(grant->owner, ...)` / `copyout_proc(grant->owner, ...)`（内部 `vmfault_proc(grant->owner, ...)` 正确处理 `sbrk` 懒分配与只读代码段保护，且 EOF 0 字节读不触发多余缺页或权限误报）；内核缓冲 `GRANT_KERNEL_BUF` 仅供 `kexec()` 加载 ELF 至新页表使用；
+  4. 按 4 KiB 分片跨页表搬运：用户缓冲调用显式绑定目标进程的 `copyin_proc(grant->owner, ...)` / `copyout_proc(grant->owner, ...)`（内部 `vmfault_proc(grant->owner, ...)` 正确处理 `sbrk` 懒分配与只读代码段保护，且 EOF 0 字节读不触发多余缺页或权限误报）；内核缓冲 `GRANT_KERNEL_BUF` 仅供 `kexec()` 加载 ELF 至新页表使用，且因 `kalloc()` 仅分配单页非连续物理页帧，其单次授权长度硬上限为 `PGSIZE`（4 KiB），`loadseg()` 须按页循环逐页授权并搬运（或在授权中显式绑定目标 `pagetable_t`）；
   5. 完成后 `grant->in_use--`，唤醒等待撤销的退出路径。
 
 ### 4. 无锁死 `kfork` 握手与监管资源预留
@@ -163,7 +163,7 @@ _Static_assert(sizeof(struct ipc_msg) == 64, "ipc_msg must be 64 bytes");
   - `FD_PIPE`：指向内核 `struct pipe *`，`pipe`/`read`/`write`/`dup`/`close` 全程内核直通，零 IPC 开销、零死锁风险；
   - `FD_VFS`：保存 `(vfs_handle, vfs_epoch)`，统一覆盖普通文件、目录以及 `/console` 设备节点（`FD_DEVICE`）。
 - **`/console` 语义完整保留**：`/console` 经 `vfsd` 打开并保留底层 inode 引用，`fstat(0)` 正常返回设备 inode 元数据，`unlink("console")` 遵循延迟释放；`read`/`write` 由 `vfsd` 校验权限后经 `ipc_forward(token, EP_CONS)` 零阻塞转交 `consdrvd`。
-- **`kexec()` 解耦**：内核通过 `VFS_OP_EXEC_OPEN`（保留无 `'/'` 相对路径回退 `"/" + path` 规则）、`VFS_OP_EXEC_READ`（携带 `GRANT_KERNEL_BUF` 直接填充新页表物理页）与 `VFS_OP_EXEC_CLOSE` 完成 ELF 装载，彻底移除 `exec.c` 中的文件系统依赖。
+- **`kexec()` 解耦**：内核通过 `VFS_OP_EXEC_OPEN`（保留无 `'/'` 相对路径回退 `"/" + path` 规则）、`VFS_OP_EXEC_READ`（按单页 `<= PGSIZE` 4 KiB 分片携带 `GRANT_KERNEL_BUF` 直接填充新页表物理页）与 `VFS_OP_EXEC_CLOSE` 完成 ELF 装载，彻底移除 `exec.c` 中的文件系统依赖。
 
 ### 2. 统一 FS-RPC 协议与 `libfs` 无损迁移层
 `ext2.c`（1,216 LOC）与 `fat32.c`（1,183 LOC）通过约 250 LOC 的用户态适配器 **`servers/libfs/`** 原样迁出内核，复用既有磁盘格式实现；`fs.c + log.c` 直接内聚在用户态 `vfsd` 中：
