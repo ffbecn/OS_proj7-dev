@@ -15,7 +15,7 @@
 #define FAT32_ROOT_INO       2
 #define FAT32_EOC            0x0ffffff8
 #define FAT32_MASK           0x0fffffff
-#define FAT32_EMPTY_INO_BIT  0x80000000U
+#define FAT32_FILE_INO_BIT   0x40000000U
 #define FAT32_MAX_LFN_SLOTS  20
 
 #define FAT32_ATTR_VOL   0x08
@@ -457,16 +457,18 @@ fat32_iget(struct mount *mnt, struct fat32_dirent *de, uint entry_off)
   uint clus, inum;
 
   clus = fat32_first_cluster(de);
-  if(clus == 0){
-    if((de->attr & FAT32_ATTR_DIR) || entry_off == 0)
+  if(de->attr & FAT32_ATTR_DIR){
+    if(clus < 2 || clus > fs->nclus + 1)
       return 0;
-    inum = FAT32_EMPTY_INO_BIT | (entry_off >> 5);
-  } else if(clus < 2 || clus > fs->nclus + 1){
-    return 0;
-  } else {
     if(mnt->root != 0 && clus == fs->root_clus)
       return idup(mnt->root);
     inum = clus;
+  } else {
+    // Key regular files by their unique directory-entry offset so
+    // allocating the first cluster of a 0-byte file never changes inum.
+    if(entry_off == 0 || (clus != 0 && (clus < 2 || clus > fs->nclus + 1)))
+      return 0;
+    inum = FAT32_FILE_INO_BIT | (entry_off >> 5);
   }
   ip = iget(mnt->dev, inum);
   // This reference prevents iput() from clearing valid. The acquire
@@ -1315,6 +1317,7 @@ fat32_unlink(struct inode *dp, char *name)
   // happens in iput() once the last open reference goes away.
   ip->addrs[1] = 0;
   ip->nlink = 0;
+  iunhash(ip);
   iunlockput(ip);
   return 0;
 }
