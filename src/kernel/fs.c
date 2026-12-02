@@ -257,7 +257,7 @@ iget(uint dev, uint inum)
   // Is the inode already in the table?
   empty = 0;
   for(ip = &itable.inode[0]; ip < &itable.inode[NINODE]; ip++){
-    if(ip->ref > 0 && ip->dev == dev && ip->inum == inum){
+    if(ip->ref > 0 && !ip->unhashed && ip->dev == dev && ip->inum == inum){
       ip->ref++;
       release(&itable.lock);
       return ip;
@@ -274,6 +274,7 @@ iget(uint dev, uint inum)
   ip->dev = dev;
   ip->inum = inum;
   ip->ref = 1;
+  ip->unhashed = 0;
   ip->valid = 0;
   vfs_init_inode(ip);
   release(&itable.lock);
@@ -356,6 +357,16 @@ iunlock(struct inode *ip)
   releasesleep(&ip->lock);
 }
 
+// Detach an inode from future iget() lookups while keeping existing
+// open references valid until they call iput().
+void
+iunhash(struct inode *ip)
+{
+  acquire(&itable.lock);
+  ip->unhashed = 1;
+  release(&itable.lock);
+}
+
 // Drop a reference to an in-memory inode.
 // If that was the last reference, the inode table entry can
 // be recycled.
@@ -379,6 +390,10 @@ iput(struct inode *ip)
       // ip->ref == 1 means no other process can have ip locked,
       // so this acquiresleep() won't block (or deadlock).
       acquiresleep(&ip->lock);
+
+      // Hide this slot from iget() before freeing on-disk resources so a
+      // concurrent allocation reusing the same inum/cluster gets a fresh slot.
+      ip->unhashed = 1;
 
       release(&itable.lock);
 
