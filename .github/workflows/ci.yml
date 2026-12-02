@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -58,6 +59,11 @@ jobs:
   qemu-suites:
     name: QEMU VFS/SMP Suites (${{ matrix.arch }})
     runs-on: ubuntu-24.04
+    container:
+      image: ${{ vars.CI_IMAGE || 'ghcr.io/suxinlan98/os_proj7-dev-ci:latest' }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -66,8 +72,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Setup toolchain
-        uses: ./.github/actions/setup-xv6-toolchain
+      - name: Verify toolchain environment
+        run: bash tests/check_env.sh
 
       - name: Build kernel and fs.img (${{ matrix.arch }})
         run: |
@@ -136,6 +142,11 @@ jobs:
   qemu-baseline:
     name: QEMU Baseline Quick (${{ matrix.arch }})
     runs-on: ubuntu-24.04
+    container:
+      image: ${{ vars.CI_IMAGE || 'ghcr.io/suxinlan98/os_proj7-dev-ci:latest' }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -144,8 +155,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Setup toolchain
-        uses: ./.github/actions/setup-xv6-toolchain
+      - name: Verify toolchain environment
+        run: bash tests/check_env.sh
 
       - name: Run usertests -q (${{ matrix.arch }})
         run: |

@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -17,6 +18,11 @@ jobs:
   full-usertests:
     name: Full usertests (${{ matrix.arch }})
     runs-on: ubuntu-24.04
+    container:
+      image: ${{ vars.CI_IMAGE || 'ghcr.io/suxinlan98/os_proj7-dev-ci:latest' }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -25,8 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Setup toolchain
-        uses: ./.github/actions/setup-xv6-toolchain
+      - name: Verify toolchain environment
+        run: bash tests/check_env.sh
 
       - name: Run full usertests (CPUS=3, no -q)
         run: bash tests/full_usertests.sh "${{ matrix.arch }}"
@@ -42,6 +48,11 @@ jobs:
   crash-recovery:
     name: WAL Crash Recovery (${{ matrix.arch }})
     runs-on: ubuntu-24.04
+    container:
+      image: ${{ vars.CI_IMAGE || 'ghcr.io/suxinlan98/os_proj7-dev-ci:latest' }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -50,8 +61,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Setup toolchain
-        uses: ./.github/actions/setup-xv6-toolchain
+      - name: Verify toolchain environment
+        run: bash tests/check_env.sh
 
       - name: Run test-xv6.py crash
         working-directory: src
