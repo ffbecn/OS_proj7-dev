@@ -97,14 +97,14 @@ pid_in_use(int pid)
   struct proc *q;
 
   for(q = proc; q < &proc[NPROC]; q++){
-    if(__atomic_load_n(&q->pid, __ATOMIC_RELAXED) == pid)
+    if(__atomic_load_n(&q->pid, __ATOMIC_ACQUIRE) == pid)
       return 1;
   }
   return 0;
 }
 
-int
-allocpid()
+static void
+allocpid(struct proc *p)
 {
   int pid;
 
@@ -115,9 +115,8 @@ allocpid()
     if(!pid_in_use(pid))
       break;
   }
+  __atomic_store_n(&p->pid, pid, __ATOMIC_RELEASE);
   release(&pid_lock);
-
-  return pid;
 }
 
 // Look in the process table for an UNUSED proc within the pool for `flags`:
@@ -145,7 +144,7 @@ allocproc(int flags)
   return 0;
 
 found:
-  p->pid = allocpid();
+  allocpid(p);
   p->state = USED;
   p->flags = flags;
   p->killed = 0;
@@ -200,7 +199,7 @@ freeproc(struct proc *p)
   p->trapframe = 0;
   p->pagetable = 0;
   p->sz = 0;
-  p->pid = 0;
+  __atomic_store_n(&p->pid, 0, __ATOMIC_RELEASE);
   p->flags = 0;
   p->parent = 0;
   p->name[0] = 0;
