@@ -345,10 +345,14 @@ vfs_umount(char *path)
     goto bad;
   }
 
+  acquire(&mtable.lock);
   root = mnt->root;
   mountpoint = mnt->mountpoint;
   mntparent = mnt->parent;
   ops = mnt->fsops;
+  mnt->root = 0;
+  mnt->parent = 0;
+  release(&mtable.lock);
 
   iput(root);
   ops->unmount(mnt);
@@ -455,8 +459,7 @@ vfs_lookup(struct inode *dp, char *name)
     for(i = 1; i < NMOUNT; i++){
       mnt = &mtable.mount[i];
       if((mnt->state == MOUNTED || mnt->state == MOUNT_UNMOUNTING) &&
-         mnt->root != 0 && mnt->parent != 0 &&
-         mnt->root->dev == dp->dev && mnt->root->inum == dp->inum){
+         mnt->root == dp && mnt->parent != 0){
         parent = mnt->parent;
         mnt->readers++;
         release(&mtable.lock);
