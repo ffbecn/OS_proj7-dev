@@ -38,7 +38,7 @@ IPC_FORBIDDEN_INCLUDE_RE = re.compile(
 SHARED_ABI_HEADER_RE = re.compile(
     r"^src/(?:"
     r"(?:include|common|abi)/.+\.h$"
-    r"|kernel/(?:.*_abi|ipc|ipc_[^/]+|bootfs|devdrv)\.h$"
+    r"|kernel/(?:.*_abi|ipc|ipc_[^/]+|bootfs|initramfs|devdrv)\.h$"
     r")"
 )
 

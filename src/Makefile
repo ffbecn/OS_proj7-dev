@@ -27,7 +27,9 @@ COMMON_OBJS = \
   $K/exec.o \
   $K/sysfile.o \
   $K/ipc.o \
-  $K/irq.o
+  $K/irq.o \
+  $K/initramfs.o \
+  $K/initramfs_data.o
 
 ifeq ($(ARCH),riscv)
 ARCH_OBJS = \
@@ -155,7 +157,7 @@ endif
 
 LDFLAGS = -z max-page-size=4096
 
-.PHONY: kernel/kernel fs.img qemu qemu-gdb clean clean-all print-gdbport check-qemu-version
+.PHONY: kernel/kernel fs.img initramfs.cpio initramfs qemu qemu-gdb clean clean-all print-gdbport check-qemu-version
 
 kernel/kernel: $(KERNEL_OUT)
 
@@ -194,6 +196,32 @@ $(BUILD)/$U/usys.o: $(BUILD)/$U/usys.S
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+INITRAMFS_CPIO = $(BUILD)/initramfs.cpio
+INITRAMFS_STAGE = $(BUILD)/initramfs_stage
+INITRAMFS_BINS = init
+INITRAMFS_STAGED = $(addprefix $(INITRAMFS_STAGE)/, $(INITRAMFS_BINS))
+
+initramfs.cpio initramfs: $(INITRAMFS_CPIO)
+
+$(INITRAMFS_STAGE)/%: $(BUILD)/$U/_%
+	@mkdir -p $(dir $@)
+	$(OBJCOPY) --strip-all $< $@
+
+$(INITRAMFS_CPIO): $(INITRAMFS_STAGED)
+	@mkdir -p $(dir $@)
+	cd $(INITRAMFS_STAGE) && printf '%s\n' $(INITRAMFS_BINS) | cpio -o -H newc -R 0:0 --reproducible --quiet > $(abspath $@)
+# Fallback Python packer (mkfs/mkcpio.py):
+#	python3 mkfs/mkcpio.py $@ \
+#		$(foreach b,$(INITRAMFS_BINS),$(b)=$(INITRAMFS_STAGE)/$(b))
+
+$(BUILD)/$K/initramfs_data.S: $(INITRAMFS_CPIO)
+	@mkdir -p $(dir $@)
+	printf '.section .rodata\n.balign 16\n.global _initramfs_start\n_initramfs_start:\n.incbin "%s"\n.global _initramfs_end\n_initramfs_end:\n' "$(INITRAMFS_CPIO)" > $@
+
+$(BUILD)/$K/initramfs_data.o: $(BUILD)/$K/initramfs_data.S $(INITRAMFS_CPIO)
+	@mkdir -p $(dir $@)
+	$(CC) $(ARCH_ASFLAGS) -c -o $@ $<
+
 $(BUILD)/$U/_forktest: $(BUILD)/$U/forktest.o $(ULIB)
 	# forktest has less library code linked in - needs to be small
 	# in order to be able to max out the proc table.
@@ -213,7 +241,7 @@ $(MKFAT32): mkfs/mkfat32.c
 # that disk image changes after first build are persistent until clean.  More
 # details:
 # http://www.gnu.org/software/make/manual/html_node/Chained-Rules.html
-.PRECIOUS: $(BUILD)/%.o
+.PRECIOUS: $(BUILD)/%.o $(INITRAMFS_STAGE)/%
 
 UPROGS=\
 	$(BUILD)/$U/_cat\

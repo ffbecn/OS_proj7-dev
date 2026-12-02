@@ -609,9 +609,8 @@ forkret(void)
     // ensure other cores see first=0.
     __sync_synchronize();
 
-    // We can invoke kexec() now that file system is initialized.
-    // Put the return value (argc) of kexec into a0.
-    p->trapframe->a0 = kexec("/init", (char *[]){ "/init", 0 });
+    // Bootstrap PID 1 directly from the in-memory initramfs archive.
+    p->trapframe->a0 = kexec("/boot/init", (char *[]){ "/init", 0 });
     if (p->trapframe->a0 == -1) {
       panic("exec");
     }
