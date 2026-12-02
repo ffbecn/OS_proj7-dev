@@ -1,28 +1,35 @@
-# xv6 VFS + HAL 项目开发/测试环境
-# 基于 Ubuntu 24.04，预装 RISC-V / LoongArch64 交叉工具链与 QEMU，
-# 并预构建好内核和文件系统镜像，容器启动即可 make qemu / 跑测试。
-FROM ubuntu:24.04
+# xv6 VFS + HAL 项目开发/CI 环境
+# 多阶段构建：
+#   - toolchain：纯工具链 + QEMU 基础镜像，用于 GHCR 托管与 GitHub Actions container 运行
+#   - dev（默认）：在 toolchain 基础上补充 gdb-multiarch 并预构建双架构内核与磁盘镜像
+FROM ubuntu:24.04 AS toolchain
 
 ENV DEBIAN_FRONTEND=noninteractive
+ENV PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-# 构建与测试依赖（与 AGENTS.md 第 3 节一致）：
+# 构建与测试依赖：
 #   make/gcc/python3/perl/bc/expect/cpio - 构建系统、initramfs 打包与测试驱动
+#   procps                               - ps，供 src/test-xv6.py 清理 QEMU 进程组
 #   e2fsprogs                            - mkfs.ext2 / debugfs，制作 ext2 测试镜像
-#   gcc-riscv64-unknown-elf              - RISC-V 裸机交叉工具链（src/Makefile 首选）
-#   gcc-riscv64-linux-gnu                - RISC-V 备用工具链前缀
+#   gcc-riscv64-linux-gnu                - RISC-V 交叉工具链
 #   gcc-14-loongarch64-linux-gnu         - LoongArch64 交叉工具链（src/Makefile 支持 -gcc-14 后缀回退）
-#   qemu-system-misc                     - qemu-system-riscv64 / qemu-system-loongarch64（QEMU 8.2 >= 7.2）
+#   qemu-system-misc / qemu-utils        - qemu-system-riscv64 / qemu-system-loongarch64（QEMU 8.2 >= 7.2）
 #   qemu-system-riscv                    - 新版发行版拆分出的 RISC-V 包（存在才装）
-#   gdb-multiarch                        - make qemu-gdb 调试
+#   git / ca-certificates                - actions/checkout 与脚本查询 git commit
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    make gcc libc6-dev python3 perl bc expect cpio \
+    make gcc libc6-dev python3 perl bc expect cpio procps \
     e2fsprogs \
-    gcc-riscv64-unknown-elf gcc-riscv64-linux-gnu \
+    gcc-riscv64-linux-gnu \
     gcc-14-loongarch64-linux-gnu \
     qemu-system-misc qemu-utils \
-    gdb-multiarch \
     git ca-certificates \
     && (apt-get install -y --no-install-recommends qemu-system-riscv || true) \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM toolchain AS dev
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gdb-multiarch \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /xv6
