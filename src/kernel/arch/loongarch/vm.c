@@ -228,7 +228,7 @@ vmfault_proc(struct proc *p, uint64 va, int read)
   }
   if(p == myproc())
     tlbinit();
-  return (uint64)mem;
+  return ((uint64)mem) & ~DMWIN_MASK;
 }
 
 uint64
