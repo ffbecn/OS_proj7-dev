@@ -375,8 +375,11 @@ virtio_disk_rw(struct buf *b, int write)
   uint64 blockno = b->blockno;
 
   if(b->dev == ROOTDEV){
-    // Root xv6 volume starts at block 0.
+    if(blockno >= FSSIZE)
+      panic("virtio_disk_rw: rootdev out of range");
   } else if(b->dev == EXT2DEV){
+    if(blockno >= EXT2SIZE)
+      panic("virtio_disk_rw: ext2dev out of range");
     blockno += FSSIZE;
   } else if(b->dev == FAT32DEV){
     blockno += FAT32START;
