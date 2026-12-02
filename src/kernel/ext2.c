@@ -1014,46 +1014,69 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
 }
 
 static int
-ext2_readi(struct inode *ip, int user_dst, uint64 dst, uint off, uint n)
+ext2_readdir(struct inode *ip, int user_dst, uint64 dst, uint *off, uint n)
 {
   struct ext2_fs *fs = (struct ext2_fs*)ip->mnt->fs_private;
   struct dirent xde;
   uchar buf[BSIZE];
   struct ext2_dirent *de;
-  uint tot, m, bno, want, seen, pos;
+  uint cur, tot = 0, blk, bno, pos;
+
+  if(n < sizeof(xde))
+    return 0;
+
+  cur = *off;
+  while(cur < ip->size && tot + sizeof(xde) <= n){
+    blk = cur / fs->block_size;
+    pos = cur % fs->block_size;
+    bno = ext2_bmap(ip, blk, 0);
+    if(bno == 0){
+      cur = (blk + 1) * fs->block_size;
+      *off = cur;
+      continue;
+    }
+    if(block_read_bytes(fs->dev, ext2_block_offset(fs, bno),
+                        buf, fs->block_size) < 0)
+      return tot ? (int)tot : -1;
+    while(pos < fs->block_size && tot + sizeof(xde) <= n){
+      de = (struct ext2_dirent*)(buf + pos);
+      if(!ext2_dirent_valid(de, pos, fs->block_size)){
+        cur = (blk + 1) * fs->block_size;
+        *off = cur;
+        break;
+      }
+      pos += de->rec_len;
+      cur = blk * fs->block_size + pos;
+      if(de->inode == 0){
+        *off = cur;
+        continue;
+      }
+      memset(&xde, 0, sizeof(xde));
+      xde.inum = (ushort)de->inode;
+      if(xde.inum == 0)
+        xde.inum = 1;
+      // Names longer than DIRSIZ are shown truncated; they can
+      // still be looked up through the alias rule in ext2_lookup.
+      memmove(xde.name, de->name, ext2_min(de->name_len, DIRSIZ));
+      if(either_copyout(user_dst, dst + tot, (char*)&xde, sizeof(xde)) < 0)
+        return tot ? (int)tot : -1;
+      tot += sizeof(xde);
+      *off = cur;
+    }
+  }
+  return tot;
+}
+
+static int
+ext2_readi(struct inode *ip, int user_dst, uint64 dst, uint off, uint n)
+{
+  struct ext2_fs *fs = (struct ext2_fs*)ip->mnt->fs_private;
+  uchar buf[BSIZE];
+  uint tot, m, bno;
 
   if(ip->type == T_DIR){
-    if(n < sizeof(xde) || off % sizeof(xde) != 0)
-      return 0;
-    want = off / sizeof(xde);
-    seen = 0;
-    for(off = 0; off < ip->size; off += fs->block_size){
-      bno = ext2_bmap(ip, off / fs->block_size, 0);
-      if(bno == 0)
-        continue;
-      if(block_read_bytes(fs->dev, ext2_block_offset(fs, bno),
-                          buf, fs->block_size) < 0)
-        return -1;
-      for(pos = 0; pos < fs->block_size; ){
-        de = (struct ext2_dirent*)(buf + pos);
-        if(!ext2_dirent_valid(de, pos, fs->block_size))
-          break;
-        if(de->inode != 0){
-          if(seen++ == want){
-            memset(&xde, 0, sizeof(xde));
-            xde.inum = de->inode;
-            // Names longer than DIRSIZ are shown truncated; they can
-            // still be looked up through the alias rule in ext2_lookup.
-            memmove(xde.name, de->name, ext2_min(de->name_len, DIRSIZ));
-            if(either_copyout(user_dst, dst, (char*)&xde, sizeof(xde)) < 0)
-              return -1;
-            return sizeof(xde);
-          }
-        }
-        pos += de->rec_len;
-      }
-    }
-    return 0;
+    uint cur = off;
+    return ext2_readdir(ip, user_dst, dst, &cur, n);
   }
 
   if(off > ip->size || off + n < off)
@@ -1322,6 +1345,7 @@ ext2_unmount(struct mount *mnt)
 
 static struct inode_ops ext2_inode_ops = {
   .read = ext2_readi,
+  .readdir = ext2_readdir,
   .write = ext2_writei,
   .stat = ext2_stati,
   .trunc = ext2_itrunc,

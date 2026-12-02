@@ -511,6 +511,20 @@ vfs_readi(struct inode *ip, int user_dst, uint64 dst, uint off, uint n)
 }
 
 int
+vfs_readdir(struct inode *ip, int user_dst, uint64 dst, uint *off, uint n)
+{
+  int r;
+
+  if(ip == 0 || ip->ops == 0)
+    return -1;
+  if(ip->ops->readdir)
+    return ip->ops->readdir(ip, user_dst, dst, off, n);
+  if((r = vfs_readi(ip, user_dst, dst, *off, n)) > 0)
+    *off += r;
+  return r;
+}
+
+int
 vfs_writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
 {
   if(ip == 0 || ip->ops == 0 || ip->ops->write == 0)

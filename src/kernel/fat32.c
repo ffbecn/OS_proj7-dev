@@ -977,7 +977,7 @@ done:
 }
 
 static int
-fat32_readi(struct inode *ip, int user_dst, uint64 dst, uint off, uint n)
+fat32_readdir(struct inode *ip, int user_dst, uint64 dst, uint *off, uint n)
 {
   struct fat32_fs *fs = (struct fat32_fs*)ip->mnt->fs_private;
   struct dirent xde;
@@ -985,58 +985,73 @@ fat32_readi(struct inode *ip, int user_dst, uint64 dst, uint off, uint n)
   struct fat32_lfn lst;
   char name[DIRSIZ];
   char lname[DIRSIZ];
-  uchar buf[BSIZE];
-  uint want, seen, clus, next, pos, deoff, m, hops = 0;
+  uint cur, tot = 0, clus, pos, deoff;
   int llen = 0, has_lfn;
 
-  if(ip->type == T_DIR){
-    if(n < sizeof(xde) || off % sizeof(xde) != 0)
-      return 0;
-    want = off / sizeof(xde);
-    seen = 0;
-    memset(&lst, 0, sizeof(lst));
-    clus = ip->addrs[0];
-    while(clus >= 2){
-      if(++hops > fs->nclus)
-        return -1;
-      for(pos = 0; pos < fs->cluster_size; pos += sizeof(de)){
-        deoff = fat32_clus_offset(fs, clus) + pos;
-        if(fat32_read_entry(fs, deoff, &de) < 0)
-          return -1;
-        if(de.name[0] == 0x00)
-          return 0;
-        if((de.attr & FAT32_ATTR_LFN) == FAT32_ATTR_LFN &&
-           de.name[0] != 0xe5){
-          fat32_lfn_feed(&lst, &de, deoff);
-          continue;
-        }
-        if(!fat32_is_valid_entry(&de)){
-          fat32_lfn_reset(&lst);        // deleted/volume entry breaks a chain
-          continue;
-        }
-        has_lfn = fat32_lfn_take(&lst, &de, lname, &llen, 0, 0);
-        if(seen++ == want){
-          uint fclus = fat32_first_cluster(&de);
-          memset(&xde, 0, sizeof(xde));
-          xde.inum = (ushort)(fclus ? fclus : ((deoff >> 5) | 1));
-          if(xde.inum == 0)
-            xde.inum = 1;
-          if(has_lfn)
-            memmove(xde.name, lname, fat32_min(llen, DIRSIZ));
-          else {
-            fat32_name_from83(&de, name);
-            memmove(xde.name, name, fat32_min(strlen(name), DIRSIZ));
-          }
-          if(either_copyout(user_dst, dst, (char*)&xde, sizeof(xde)) < 0)
-            return -1;
-          return sizeof(xde);
-        }
-      }
-      if(fat32_read_fat(fs, clus, &next) < 0 || fat32_is_eoc(next))
-        break;
-      clus = next;
-    }
+  if(n < sizeof(xde))
     return 0;
+
+  cur = *off;
+  if(cur % sizeof(de) != 0)
+    return 0;
+
+  memset(&lst, 0, sizeof(lst));
+  while(tot + sizeof(xde) <= n){
+    clus = fat32_cluster_at(ip, cur / fs->cluster_size, 0);
+    if(clus < 2)
+      break;
+    pos = cur % fs->cluster_size;
+    for(; pos < fs->cluster_size && tot + sizeof(xde) <= n; pos += sizeof(de)){
+      deoff = fat32_clus_offset(fs, clus) + pos;
+      if(fat32_read_entry(fs, deoff, &de) < 0)
+        return tot ? (int)tot : -1;
+      if(de.name[0] == 0x00){
+        *off = cur;
+        return tot;
+      }
+      cur += sizeof(de);
+      if((de.attr & FAT32_ATTR_LFN) == FAT32_ATTR_LFN &&
+         de.name[0] != 0xe5){
+        fat32_lfn_feed(&lst, &de, deoff);
+        continue;
+      }
+      if(!fat32_is_valid_entry(&de)){
+        fat32_lfn_reset(&lst);        // deleted/volume entry breaks a chain
+        continue;
+      }
+      has_lfn = fat32_lfn_take(&lst, &de, lname, &llen, 0, 0);
+      uint fclus = fat32_first_cluster(&de);
+      memset(&xde, 0, sizeof(xde));
+      xde.inum = (ushort)(fclus ? fclus : ((deoff >> 5) | 1));
+      if(xde.inum == 0)
+        xde.inum = 1;
+      if(has_lfn)
+        memmove(xde.name, lname, fat32_min(llen, DIRSIZ));
+      else {
+        fat32_name_from83(&de, name);
+        memmove(xde.name, name, fat32_min(strlen(name), DIRSIZ));
+      }
+      if(either_copyout(user_dst, dst + tot, (char*)&xde, sizeof(xde)) < 0)
+        return tot ? (int)tot : -1;
+      tot += sizeof(xde);
+      *off = cur;
+    }
+  }
+  if(tot == 0)
+    *off = cur;
+  return tot;
+}
+
+static int
+fat32_readi(struct inode *ip, int user_dst, uint64 dst, uint off, uint n)
+{
+  struct fat32_fs *fs = (struct fat32_fs*)ip->mnt->fs_private;
+  uchar buf[BSIZE];
+  uint want, clus, m;
+
+  if(ip->type == T_DIR){
+    uint cur = off;
+    return fat32_readdir(ip, user_dst, dst, &cur, n);
   }
 
   if(off > ip->size || off + n < off)
@@ -1333,6 +1348,7 @@ fat32_link(struct inode *ip, struct inode *dp, char *name)
 
 static struct inode_ops fat32_inode_ops = {
   .read = fat32_readi,
+  .readdir = fat32_readdir,
   .write = fat32_writei,
   .stat = fat32_stati,
   .trunc = fat32_itrunc,

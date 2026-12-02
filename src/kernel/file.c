@@ -119,8 +119,11 @@ fileread(struct file *f, uint64 addr, int n)
     r = devsw[f->major].read(1, addr, n);
   } else if(f->type == FD_INODE){
     ilock(f->ip);
-    if((r = vfs_readi(f->ip, 1, addr, f->off, n)) > 0)
+    if(f->ip->type == T_DIR){
+      r = vfs_readdir(f->ip, 1, addr, &f->off, n);
+    } else if((r = vfs_readi(f->ip, 1, addr, f->off, n)) > 0){
       f->off += r;
+    }
     iunlock(f->ip);
   } else {
     panic("fileread");
