@@ -317,6 +317,7 @@ invtlb_va(uint64 va)
 #define PTE_MAT (1L << 4) //memory access type
 #define PTE_P (1L << 7) // physical page exists
 #define PTE_W (1L << 8) // writeable
+#define PTE_COW (1UL << 9) // copy-on-write (software bit 9)
 #define PTE_NX (1UL << 62) //non executable
 #define PTE_NR (1L << 61) //non readable
 #define PTE_RPLV (1UL << 63) //restricted privilege level enable
@@ -327,7 +328,7 @@ invtlb_va(uint64 va)
 #define PAMASK          0xFFFFFFFFFUL << PGSHIFT
 #define PTE2PA(pte) (pte & PAMASK)
 #define PA2PTE(pa) (((uint64)pa) & PAMASK)
-#define PTE_FLAGS(pte) ((pte) & 0xE0000000000001FFUL)
+#define PTE_FLAGS(pte) ((pte) & 0xE0000000000003FFUL)
 
 #define PXMASK          0x1FF // 9 bits
 #define PXSHIFT(level)  (PGSHIFT+(9*(level)))

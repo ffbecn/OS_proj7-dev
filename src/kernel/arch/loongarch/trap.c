@@ -95,8 +95,11 @@ usertrap(void)
 
     syscall();
   } else if((which_dev = devintr()) != 0){
+  } else if(ecode == LA_ECODE_PME &&
+            cow_alloc(p->pagetable, r_csr_badv()) != 0){
   } else if(la_page_fault(ecode, &read) &&
-            vmfault(p->pagetable, r_csr_badv(), read) != 0){
+            ((read == 0 && cow_alloc(p->pagetable, r_csr_badv()) != 0) ||
+             vmfault(p->pagetable, r_csr_badv(), read) != 0)){
   } else {
     printf("usertrap(): unexpected trapcause %x pid=%d\n", r_csr_estat(), p->pid);
     printf("            era=0x%lx badv=0x%lx badi=0x%x sp=0x%lx crmd=0x%x prmd=0x%x\n",

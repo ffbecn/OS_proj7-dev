@@ -119,6 +119,8 @@ struct fs_ops*  fat32_get_fs_ops(void);
 void*           kalloc(void);
 void            kfree(void *);
 void            kinit(void);
+int             kref_inc(void *);
+int             kref_get(void *);
 
 // log.c
 void            initlog(int, struct superblock*);
@@ -232,6 +234,7 @@ int             copyin(pagetable_t, char *, uint64, uint64);
 int             copyinstr(pagetable_t, char *, uint64, uint64);
 int             ismapped(pagetable_t, uint64);
 uint64          vmfault(pagetable_t, uint64, int);
+uint64          cow_alloc(pagetable_t, uint64);
 
 // plic.c
 void            plicinit(void);
