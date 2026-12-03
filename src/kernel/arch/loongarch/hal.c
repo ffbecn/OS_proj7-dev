@@ -193,3 +193,10 @@ hal_dev_mmio_allowed(uint64 pa, uint64 size)
     return 1;
   return 0;
 }
+
+uint64
+hal_early_uart_base(void)
+{
+  // Accessed through DMWIN1 (DMWIN_UC_MASK, MAT=0 SUC), enabled in entry.S.
+  return UART0;
+}

@@ -26,6 +26,16 @@ static struct {
 static char digits[] = "0123456789abcdef";
 
 static void
+pr_putc(int c)
+{
+  if(panicked){
+    for(;;)
+      ;
+  }
+  early_uart_putc(c);
+}
+
+static void
 printint(long long xx, int base, int sign)
 {
   char buf[20];
@@ -46,17 +56,17 @@ printint(long long xx, int base, int sign)
     buf[i++] = '-';
 
   while(--i >= 0)
-    consputc(buf[i]);
+    pr_putc(buf[i]);
 }
 
 static void
 printptr(uint64 x)
 {
   int i;
-  consputc('0');
-  consputc('x');
+  pr_putc('0');
+  pr_putc('x');
   for (i = 0; i < (sizeof(uint64) * 2); i++, x <<= 4)
-    consputc(digits[x >> (sizeof(uint64) * 8 - 4)]);
+    pr_putc(digits[x >> (sizeof(uint64) * 8 - 4)]);
 }
 
 // Print to the console.
@@ -73,7 +83,7 @@ printf(char *fmt, ...)
   va_start(ap, fmt);
   for(i = 0; (cx = fmt[i] & 0xff) != 0; i++){
     if(cx != '%'){
-      consputc(cx);
+      pr_putc(cx);
       continue;
     }
     i++;
@@ -108,20 +118,20 @@ printf(char *fmt, ...)
     } else if(c0 == 'p'){
       printptr(va_arg(ap, uint64));
     } else if(c0 == 'c'){
-      consputc(va_arg(ap, uint));
+      pr_putc(va_arg(ap, uint));
     } else if(c0 == 's'){
       if((s = va_arg(ap, char*)) == 0)
         s = "(null)";
       for(; *s; s++)
-        consputc(*s);
+        pr_putc(*s);
     } else if(c0 == '%'){
-      consputc('%');
+      pr_putc('%');
     } else if(c0 == 0){
       break;
     } else {
       // Print unknown % sequence to draw attention.
-      consputc('%');
-      consputc(c0);
+      pr_putc('%');
+      pr_putc(c0);
     }
 
   }
@@ -136,10 +146,13 @@ printf(char *fmt, ...)
 void
 panic(char *s)
 {
+  intr_off();
   panicking = 1;
+  __sync_synchronize();
   printf("panic: ");
   printf("%s\n", s);
   panicked = 1; // freeze uart output from other CPUs
+  __sync_synchronize();
   for(;;)
     ;
 }

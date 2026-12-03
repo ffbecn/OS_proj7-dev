@@ -106,3 +106,9 @@ hal_dev_mmio_allowed(uint64 pa, uint64 size)
     return 1;
   return 0;
 }
+
+uint64
+hal_early_uart_base(void)
+{
+  return UART0;
+}
