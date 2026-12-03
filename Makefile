@@ -10,7 +10,7 @@ TEST_ARCH ?= riscv
 	loongarch_baseline loongarch_public_vfs loongarch_ext2 loongarch_fat32 loongarch_error \
 	loongarch_semantics loongarch_persist loongarch_smp loongarch_mount_lifecycle \
 	loongarch_remount_io loongarch_mount_storm \
-	test_public_vfs test_ext2 test_fat32 test_error_path run verify-all
+	test_public_vfs test_ext2 test_fat32 test_error_path run verify-all clean
 
 define prepare_case
 	@set -eu; \
@@ -206,3 +206,8 @@ verify-all:
 	@bash tests/full_usertests.sh riscv
 	@bash tests/full_usertests.sh loongarch
 	@echo "verify-all: ALL GREEN"
+
+clean:
+	$(MAKE) -C $(XV6_DIR) ARCH=riscv clean
+	$(MAKE) -C $(XV6_DIR) ARCH=loongarch clean
+	rm -rf build $(STATE_FILE) $(ARCH_STATE_FILE)
