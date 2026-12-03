@@ -6,6 +6,7 @@ HOST_BUILD ?= ../build/host
 
 COMMON_OBJS = \
   $K/console.o \
+  $K/early_uart.o \
   $K/printf.o \
   $K/uart.o \
   $K/kalloc.o \

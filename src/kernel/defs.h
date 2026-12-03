@@ -41,6 +41,7 @@ void            hal_irq_mask_pending(int);
 void            hal_irq_complete_on_hart(int, int, int);
 void            hal_send_ipi(int);
 void            hal_boot_secondary(void);
+uint64          hal_early_uart_base(void);
 
 // LoongArch platform helpers.
 void            apicinit(void);
@@ -57,6 +58,11 @@ void            extioiinit(void);
 void            consoleinit(void);
 void            consoleintr(int);
 void            consputc(int);
+
+// early_uart.c
+void            early_uart_init(void);
+void            early_uart_putc(int);
+void            early_uart_puts(const char*);
 
 // exec.c
 int             kexec(char*, char**);
