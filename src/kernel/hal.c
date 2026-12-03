@@ -8,6 +8,7 @@
 #include "defs.h"
 #include "fs.h"
 #include "buf.h"
+#include "devdrv.h"
 
 void
 hal_intr_init(void)
@@ -111,4 +112,25 @@ uint64
 hal_early_uart_base(void)
 {
   return UART0;
+}
+
+int
+hal_dev_info(int dev_id, struct dev_info *out)
+{
+  if(out == 0)
+    return -1;
+  memset(out, 0, sizeof(*out));
+  if(dev_id == DEV_ID_UART0){
+    out->pa = UART0;
+    out->size = 8;
+    out->irq = UART0_IRQ;
+    return 0;
+  }
+  if(dev_id == DEV_ID_BLK0){
+    out->pa = VIRTIO0;
+    out->size = PGSIZE;
+    out->irq = VIRTIO0_IRQ;
+    return 0;
+  }
+  return -1;
 }

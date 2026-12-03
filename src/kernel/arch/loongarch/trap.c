@@ -208,12 +208,7 @@ devintr()
 
     if((irq & ~handled) & (1UL << UART0_IRQ)){
       handled |= (1UL << UART0_IRQ);
-      // UART0 is edge-triggered at the LS7A APIC; drain and re-check
-      // after ACK so a late RX byte or TX-idle edge is never lost.
-      do {
-        uartintr();
-        hal_irq_complete(1UL << UART0_IRQ);
-      } while(uart_rx_pending() || uart_tx_pending());
+      hal_irq_complete(1UL << UART0_IRQ);
     }
     if((irq & ~handled) & (1UL << VIRTIO0_IRQ)){
       handled |= (1UL << VIRTIO0_IRQ);

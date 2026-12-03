@@ -10,7 +10,11 @@ struct sleeplock;
 struct stat;
 struct superblock;
 struct ipc_endpoint;
+struct ipc_request_msg;
+struct ipc_reply_msg;
+struct ipc_grant;
 struct initramfs_entry;
+struct dev_info;
 
 // initramfs.c
 void            initramfsinit(void);
@@ -54,10 +58,8 @@ void            extioi_enable_irq(int);
 void            extioi_disable_irq(int);
 void            extioiinit(void);
 
-// console.c
-void            consoleinit(void);
-void            consoleintr(int);
-void            consputc(int);
+// cons_proxy.c
+void            cons_proxy_init(void);
 
 // early_uart.c
 void            early_uart_init(void);
@@ -167,6 +169,7 @@ void            sleep(void*, struct spinlock*);
 void            userinit(void);
 int             kwait(uint64);
 void            wakeup(void*);
+void            wakeup_idle_cpus(void);
 void            yield(void);
 int             either_copyout(int user_dst, uint64 dst, void *src, uint64 len);
 int             either_copyin(void *dst, int user_src, uint64 src, uint64 len);
@@ -213,15 +216,6 @@ void            trapinit(void);
 void            trapinithart(void);
 extern struct spinlock tickslock;
 void            prepare_return(void);
-
-// uart.c
-void            uartinit(void);
-void            uartintr(void);
-int             uartwrite(char [], int);
-void            uartputc_sync(int);
-int             uartgetc(void);
-int             uart_rx_pending(void);
-int             uart_tx_pending(void);
 
 // vm.c
 void            kvminit(void);
@@ -273,16 +267,22 @@ int             ipc_cap_resolve(struct proc *, int, uint32, struct ipc_endpoint 
 int             ipc_ep_attach_source(struct ipc_endpoint *, uint64);
 void            ipc_ep_detach_source(struct ipc_endpoint *);
 void            ipc_ep_notify(struct ipc_endpoint *, uint64);
+int             ipc_cap_retain_send(struct proc *, int, struct ipc_endpoint **, uint64 *, uint64 *);
+int             ipc_ep_retain_send(struct ipc_endpoint *, uint64);
+void            ipc_ep_release_send(struct ipc_endpoint *);
+int             ipc_kcall_grant(struct ipc_endpoint *, uint64, uint64, const struct ipc_request_msg *, struct ipc_reply_msg *, const struct ipc_grant *, int);
 
 // irq.c
 void            irqinit(void);
 int             irq_dispatch(int);
 void            irq_unbind_ep(struct ipc_endpoint *, uint64);
+int             irq_is_owner(int, struct proc *);
 
 // devmap.c
 void            devmap_init(struct proc *);
 void            devmap_cleanup(struct proc *, pagetable_t);
 int             hal_dev_mmio_allowed(uint64, uint64);
+int             hal_dev_info(int, struct dev_info *);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x)/sizeof((x)[0]))

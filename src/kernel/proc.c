@@ -660,7 +660,7 @@ sleep(void *chan, struct spinlock *lk)
   acquire(lk);
 }
 
-static void
+void
 wakeup_idle_cpus(void)
 {
   int me, i;

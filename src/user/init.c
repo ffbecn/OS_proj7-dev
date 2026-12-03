@@ -7,6 +7,7 @@
 #include "kernel/fs.h"
 #include "kernel/file.h"
 #include "kernel/ipc.h"
+#include "kernel/cons_abi.h"
 #include "user/user.h"
 #include "kernel/fcntl.h"
 
@@ -14,6 +15,70 @@
 #define PERM_READ  (1UL << 0)
 
 char *argv[] = { "sh", 0 };
+
+static int
+start_consdrvd(void)
+{
+  int ep = ipc_ep_create();
+  if(ep < 0)
+    return -1;
+
+  int srv_cap = ipc_cap_mint(ep, CAP_R, 0);
+  int cli_cap = ipc_cap_mint(ep, CAP_W, 0);
+  if(srv_cap < 0 || cli_cap < 0){
+    if(srv_cap >= 0) ipc_close(srv_cap);
+    if(cli_cap >= 0) ipc_close(cli_cap);
+    ipc_close(ep);
+    return -1;
+  }
+
+  int pid = fork();
+  if(pid < 0){
+    ipc_close(srv_cap);
+    ipc_close(cli_cap);
+    ipc_close(ep);
+    return -1;
+  }
+  if(pid == 0){
+    ipc_close(ep);
+    ipc_close(cli_cap);
+    // Ensure consdrvd never inherits console FDs (prevents self-IPC deadlock).
+    close(0);
+    close(1);
+    close(2);
+    char cap_str[4];
+    int n = 0;
+    if(srv_cap >= 10)
+      cap_str[n++] = '0' + (srv_cap / 10);
+    cap_str[n++] = '0' + (srv_cap % 10);
+    cap_str[n] = 0;
+    char *cargv[] = { "consdrvd", cap_str, 0 };
+    exec("/boot/consdrvd", cargv);
+    exit(1);
+  }
+
+  ipc_close(srv_cap);
+  ipc_close(ep);
+
+  // Wait until consdrvd completes dvmmap + irq_bind + irq_enable + IER setup.
+  struct ipc_request_msg req;
+  struct ipc_reply_msg resp;
+  memset(&req, 0, sizeof(req));
+  req.tag = CONS_OP_PING;
+  if(ipc_call(cli_cap, &req, &resp) != EIPC_OK || resp.status != 0){
+    ipc_close(cli_cap);
+    kill(pid);
+    return -1;
+  }
+
+  if(dev_register(CONSOLE, cli_cap) < 0){
+    ipc_close(cli_cap);
+    kill(pid);
+    return -1;
+  }
+  ipc_close(cli_cap);
+  return pid;
+}
 
 static void
 start_ctrd_daemon(void)
@@ -59,7 +124,11 @@ start_ctrd_daemon(void)
 int
 main(void)
 {
-  int pid, wpid;
+  int pid, wpid, cons_pid;
+
+  cons_pid = start_consdrvd();
+  if(cons_pid < 0)
+    exit(1);
 
   if(open("console", O_RDWR) < 0){
     mknod("console", CONSOLE, 0);
@@ -71,6 +140,8 @@ main(void)
   start_ctrd_daemon();
 
   for(;;){
+    if(cons_pid < 0)
+      cons_pid = start_consdrvd();
     printf("init: starting sh\n");
     pid = fork();
     if(pid < 0){
@@ -85,9 +156,12 @@ main(void)
 
     for(;;){
       // this call to wait() returns if the shell exits,
-      // or if a parentless process exits.
+      // consdrvd exits, or a parentless process exits.
       wpid = wait((int *) 0);
-      if(wpid == pid){
+      if(wpid == cons_pid){
+        // Console driver exited; respawn and re-register immediately.
+        cons_pid = start_consdrvd();
+      } else if(wpid == pid){
         // the shell exited; restart it.
         break;
       } else if(wpid < 0){

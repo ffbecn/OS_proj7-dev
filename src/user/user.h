@@ -4,6 +4,7 @@ struct stat;
 struct ipc_grant;
 struct ipc_request_msg;
 struct ipc_reply_msg;
+struct dev_info;
 
 // system calls
 int fork(void);
@@ -63,9 +64,12 @@ int irq_enable(int irq, int cap);
 int irq_disable(int irq, int cap);
 int irq_ack(int irq, int cap);
 
-// user-space device MMIO mapping system calls (devmap.c)
+// user-space device MMIO mapping & driver control system calls
 uint64 dvmmap(uint64 pa, uint64 size);
 int dvmunmap(uint64 va, uint64 size);
+int devinfo(int dev_id, struct dev_info *out);
+int dev_register(int major, int cap);
+int procdump(void);
 
 // ulib.c
 int stat(const char*, struct stat*);

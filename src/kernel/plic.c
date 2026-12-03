@@ -26,10 +26,9 @@ plicinit(void)
 {
   initlock(&plic_lock, "plic");
   plic_booted_harts = 0;
-  plic_enabled_mask = (1ULL << UART0_IRQ) | (1ULL << VIRTIO0_IRQ);
+  plic_enabled_mask = (1ULL << VIRTIO0_IRQ);
 
   // set desired IRQ priorities non-zero (otherwise disabled).
-  *(uint32*)(PLIC + UART0_IRQ*4) = 1;
   *(uint32*)(PLIC + VIRTIO0_IRQ*4) = 1;
 }
 

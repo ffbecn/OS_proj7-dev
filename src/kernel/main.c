@@ -16,7 +16,6 @@ main()
     printf("\n");
     printf("xv6 kernel is booting\n");
     printf("\n");
-    consoleinit();
     kinit();         // physical page allocator
     kvminit();       // create kernel page table
     kvminithart();   // turn on paging
@@ -30,6 +29,7 @@ main()
     binit();         // buffer cache
     iinit();         // inode table
     fileinit();      // file table
+    cons_proxy_init(); // wire devsw[CONSOLE] to user-space consdrvd proxy
     vfsinit();       // virtual file system
     initramfsinit(); // read-only in-memory cpio boot archive
     hal_disk_init(); // emulated hard disk

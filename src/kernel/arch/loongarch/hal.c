@@ -7,6 +7,7 @@
 #include "defs.h"
 #include "fs.h"
 #include "buf.h"
+#include "devdrv.h"
 
 void
 hal_intr_init(void)
@@ -30,12 +31,9 @@ hal_irq_claim(void)
 void
 hal_irq_complete(uint64 irq)
 {
-  // The virtio-pci interrupt is level-triggered and routed through
-  // the LS7A APIC, so it must be cleared there as well.  The UART is
-  // edge-triggered and needs no APIC clear.  Every interrupt is
-  // acknowledged at the EXTIOI.
-  if(irq & (1UL << VIRTIO0_IRQ))
-    apic_complete(1UL << VIRTIO0_IRQ);
+  // Clear latched interrupts at both the LS7A PCH-PIC (required for
+  // edge-triggered UART0_IRQ as well as virtio-pci) and EXTIOI.
+  apic_complete(irq);
   extioi_complete(irq);
 }
 
@@ -73,8 +71,7 @@ hal_irq_complete_on_hart(int hart, int irq, int reenable)
   if(irq <= 0 || irq >= 64)
     return;
   uint64 bit = 1UL << irq;
-  if(irq != UART0_IRQ)
-    apic_complete(bit);
+  apic_complete(bit);
   extioi_complete(bit);
   if(reenable){
     apic_enable_irq(irq);
@@ -199,4 +196,25 @@ hal_early_uart_base(void)
 {
   // Accessed through DMWIN1 (DMWIN_UC_MASK, MAT=0 SUC), enabled in entry.S.
   return UART0;
+}
+
+int
+hal_dev_info(int dev_id, struct dev_info *out)
+{
+  if(out == 0)
+    return -1;
+  memset(out, 0, sizeof(*out));
+  if(dev_id == DEV_ID_UART0){
+    out->pa = UART0 & ~DMWIN_UC_MASK;
+    out->size = 8;
+    out->irq = UART0_IRQ;
+    return 0;
+  }
+  if(dev_id == DEV_ID_BLK0){
+    out->pa = PCI_ECAM & ~DMWIN_UC_MASK;
+    out->size = 0x100000UL;
+    out->irq = VIRTIO0_IRQ;
+    return 0;
+  }
+  return -1;
 }

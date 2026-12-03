@@ -205,11 +205,9 @@ devintr()
       return 1;
     }
 
-    if(irq == UART0_IRQ){
-      uartintr();
-    } else if(irq == VIRTIO0_IRQ){
+    if(irq == VIRTIO0_IRQ){
       virtio_disk_intr();
-    } else if(irq){
+    } else if(irq && irq != UART0_IRQ){
       printf("unexpected interrupt irq=%ld\n", irq);
     }
 

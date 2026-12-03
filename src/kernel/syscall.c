@@ -121,6 +121,9 @@ extern uint64 sys_irq_disable(void);
 extern uint64 sys_irq_ack(void);
 extern uint64 sys_dvmmap(void);
 extern uint64 sys_dvmunmap(void);
+extern uint64 sys_devinfo(void);
+extern uint64 sys_dev_register(void);
+extern uint64 sys_procdump(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -166,6 +169,9 @@ static uint64 (*syscalls[])(void) = {
 [SYS_ipc_grant_copy] sys_ipc_grant_copy,
 [SYS_dvmmap]         sys_dvmmap,
 [SYS_dvmunmap]       sys_dvmunmap,
+[SYS_devinfo]        sys_devinfo,
+[SYS_dev_register]   sys_dev_register,
+[SYS_procdump]       sys_procdump,
 };
 
 void
