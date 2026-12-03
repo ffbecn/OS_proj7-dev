@@ -130,4 +130,16 @@ cd web && npm ci && npm test && npm run build
 
 - **架构设计**：[`docs/architecture/README.md`](docs/architecture/README.md) — 双架构微内核服务拓扑、IPC/能力 ABI、用户态驱动与故障恢复契约
 - **基线审计与工程陷阱**：[`docs/baseline/README.md`](docs/baseline/README.md) — 原始基线缺陷清单（[`bugs.md`](docs/baseline/bugs.md)）与重构陷阱手册（[`traps.md`](docs/baseline/traps.md)）
+- **开源合规与来源说明**：[`docs/compliance.md`](docs/compliance.md) — 开源协议体系、基线仓库锚点与逐文件第三方源码来源清单
 - **开发与验证规范**：[`AGENTS.md`](AGENTS.md) — 分层验证矩阵、仓库不变量与安全边界
+
+## 开源许可证与第三方源码合规
+
+- **项目代码许可证**：本队（`OS_proj7-dev` / `xv6-microkernel`）及 2026 北航扩展版基线（`xv6-vfs-hal`）新增代码采用 **BSD-2-Clause License**（见 [`LICENSE`](LICENSE) 与 [`LICENSES/BSD-2-Clause.txt`](LICENSES/BSD-2-Clause.txt)）。
+- **上游与第三方源码**：
+  - 核心操作系统基础源自 MIT **xv6-riscv rev5**（[MIT License](src/LICENSE)）；`src/user/cowtest.c` 衍生自 MIT xv6-riscv labs；
+  - 扩展 VFS / ext2 / FAT32 / 双架构 HAL / 测试框架与 Web 控制台基于 2026 北航扩展版 **"颜值爆表"团队 `xv6-vfs-hal`**（<https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748>，`BSD-2-Clause`）；
+  - LoongArch64 移植底层参考 **`xv6-loongarch-exp`**（<https://github.com/SKT-CPUOS/xv6-loongarch-exp>，`MIT` / xv6 衍生）；
+  - 赛题官方 VFS 测试用例（`src/user/test1.c`、`src/user/test2.c`、`src/tests/hello.c`、`src/tests/cmds.sh`）源自 **`yanjun-wen/xv6-extend-vfs`**（<https://github.com/yanjun-wen/xv6-extend-vfs>，`GPL-3.0-only`，见 [`LICENSES/GPL-3.0-only.txt`](LICENSES/GPL-3.0-only.txt) 与 [`tests/VFS_TESTS_PIN.txt`](tests/VFS_TESTS_PIN.txt)）。
+- **文档许可证**：本仓库自撰技术与设计文档遵循 **CC-BY-SA 4.0**（见 [`LICENSES/CC-BY-SA-4.0.txt`](LICENSES/CC-BY-SA-4.0.txt)）；`docs/official/` 下赛事官方文件版权归大赛组委会所有。
+- 详细声明与逐文件清单见 [`NOTICE`](NOTICE) 与 [`docs/compliance.md`](docs/compliance.md)。

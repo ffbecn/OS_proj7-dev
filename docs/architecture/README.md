@@ -245,3 +245,21 @@ _Static_assert(sizeof(struct ipc_msg) == 64, "ipc_msg must be 64 bytes");
 - **兼容性验收**：双架构通过 `make verify-all`（11 套扩展测试 + 完整 `usertests`）及独立镜像副本的 `test-xv6.py crash`；双架构连续 20 轮运行 `tests/fault_isolation/`（F1–F7）统计成功率、MTTR ticks、空闲页与僵尸数。
 - **性能与对照基准**：宏内核与微内核在相同架构、CPU 数（`CPUS=3`）、工具链与镜像下各跑 5 次冷启动与固定负载，报告 `vfsbench` / `bigfile`（1 MiB 校验）中位数与区间、每 MiB 的 IPC 与块请求次数，并与 MINIX 3 进行架构对照。
 - **双轨展示**：(1) 双架构原生 QEMU 串口实录脚本与 runner 日志；(2) 适配 [web/server/terminal-session.js](../../web/server/terminal-session.js#L76-L81) 支持 Linux 原生 `qemu-system-riscv64` / `qemu-system-loongarch64`（`CPUS=3`），升级现有 `web/` 控制台为实时微内核拓扑、IPC 调用链与一键故障自愈观测台。
+
+---
+
+## 八、开源许可证与第三方源码来源说明
+
+依据《2026年全国大学生计算机系统能力大赛操作系统设计赛中西部与华南区域赛章程》与《技术方案》第 3.2 节要求，本项目所有代码与设计文档的许可证及第三方来源均在仓库根目录许可证、设计文档与合规清单中明确说明：
+
+- **项目许可证**：
+  - 本队（`OS_proj7-dev` / `xv6-microkernel`）及基线团队新增/修改源码遵循 **BSD-2-Clause**（见 [LICENSE](../../LICENSE) 与 [BSD-2-Clause.txt](../../LICENSES/BSD-2-Clause.txt)）；
+  - 设计文档、基线审计与 AI 提示词记录遵循 **CC-BY-SA-4.0**（见 [CC-BY-SA-4.0.txt](../../LICENSES/CC-BY-SA-4.0.txt)）。
+- **上游基线与第三方源码来源**：
+  1. **MIT `xv6-riscv` rev5**：https://github.com/mit-pdos/xv6-riscv/releases/tag/xv6-riscv-rev5 （`MIT`，见 [src/LICENSE](../../src/LICENSE)）；`src/user/cowtest.c` 衍生自 MIT xv6-riscv labs 并适配双架构；
+  2. **2026 北航扩展版（"颜值爆表"团队 `xv6-vfs-hal`）**：https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748 （代码 `BSD-2-Clause`，文档 `CC-BY-SA-4.0`），提供 VFS/ext2/FAT32/块层/HAL、测试编排与 Web 教学控制台基线；
+  3. **`xv6-loongarch-exp`**：https://github.com/SKT-CPUOS/xv6-loongarch-exp （`MIT` / xv6 衍生），为 `src/kernel/arch/loongarch/` 移植层提供初始基础并经基线与本队重构；
+  4. **`yanjun-wen/xv6-extend-vfs` 官方测例**：https://github.com/yanjun-wen/xv6-extend-vfs （commit `21a6ac6805e3f7309da5576423eb4feb0efc8566`，`GPL-3.0-only`，见 [GPL-3.0-only.txt](../../LICENSES/GPL-3.0-only.txt) 与 [VFS_TESTS_PIN.txt](../../tests/VFS_TESTS_PIN.txt)），包含独立用户态测试源码 `src/user/test1.c`、`src/user/test2.c`、`src/tests/hello.c` 与脚本 `src/tests/cmds.sh`。
+
+完整逐文件来源与许可证清单见 [开源许可证与第三方源码合规说明](../compliance.md) 及仓库根目录 [NOTICE](../../NOTICE)。
+

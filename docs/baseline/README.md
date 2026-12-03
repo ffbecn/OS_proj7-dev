@@ -21,6 +21,11 @@
 
 ## 二、审计基线快照
 
+- **基线来源**：
+  - 上游操作系统：MIT `xv6-riscv rev5`（https://github.com/mit-pdos/xv6-riscv/releases/tag/xv6-riscv-rev5 ，`MIT`）
+  - 竞赛指定扩展基线：2026 北航扩展版"颜值爆表"团队 `xv6-vfs-hal`（https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748 ，`BSD-2-Clause` / 文档 `CC-BY-SA-4.0`）
+  - LoongArch64 移植参考：`xv6-loongarch-exp`（https://github.com/SKT-CPUOS/xv6-loongarch-exp ）
+  - 完整许可证与逐文件来源清单见 [合规与来源说明](../compliance.md)
 - **基线提交**：`e5fcf65` / `4b1dda0`（原始未改动基线）
 - **目标架构**：RISC-V 64（Sv39 + PLIC + VirtIO-MMIO）与 LoongArch64（4 级页表 + LS7A APIC / EXTIOI + VirtIO-PCI）
 - **基线内核体量（~11,471 LOC）**：

@@ -1,0 +1,64 @@
+BSD 2-Clause License
+
+Copyright (c) 2026, OS_proj7-dev (xv6-microkernel) contributors
+Copyright (c) 2026, the xv6-vfs-hal project team
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+---
+
+Multi-License and Third-Party Origin Notice
+
+1. Original xv6-riscv rev5 code:
+   Derived from MIT xv6-riscv rev5
+   (https://github.com/mit-pdos/xv6-riscv/releases/tag/xv6-riscv-rev5),
+   which remains under the MIT License (see src/LICENSE and LICENSES/MIT.txt).
+
+2. 2026 BUAA Extended Baseline (xv6-vfs-hal / "颜值爆表" team):
+   Based on https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748
+   under the BSD-2-Clause License (Copyright (c) 2026, the xv6-vfs-hal project team).
+
+3. LoongArch64 architecture port:
+   Files under src/kernel/arch/loongarch/ (except team-authored hal.c and
+   virtio_pci.c) are derived from xv6-loongarch-exp
+   (https://github.com/SKT-CPUOS/xv6-loongarch-exp, MIT / xv6-derived) and
+   extensively modified by xv6-vfs-hal and OS_proj7-dev (BSD-2-Clause).
+
+4. Official VFS evaluation test cases:
+   src/user/test1.c, src/user/test2.c, src/tests/hello.c, and src/tests/cmds.sh
+   are sourced from yanjun-wen/xv6-extend-vfs
+   (https://github.com/yanjun-wen/xv6-extend-vfs, pinned at commit
+   21a6ac6805e3f7309da5576423eb4feb0efc8566) under the GNU General Public
+   License v3.0 (GPL-3.0-only; see LICENSES/GPL-3.0-only.txt and
+   tests/VFS_TESTS_PIN.txt).
+
+5. Documentation license (CC-BY-SA-4.0):
+   Project design, analysis, and prompt documentation created by the project
+   team (README.md, docs/architecture/, docs/baseline/, docs/AI_prompts/,
+   docs/compliance.md) is licensed under Creative Commons Attribution-ShareAlike
+   4.0 International (CC-BY-SA-4.0; see LICENSES/CC-BY-SA-4.0.txt).
+   Official contest materials under docs/official/ remain the property of the
+   2026 OS Design Competition organizers.
+
+6. Detailed per-file license and provenance inventory:
+   See NOTICE and docs/compliance.md.
