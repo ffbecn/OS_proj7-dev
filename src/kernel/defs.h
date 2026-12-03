@@ -10,6 +10,9 @@ struct sleeplock;
 struct stat;
 struct superblock;
 struct ipc_endpoint;
+struct ipc_request_msg;
+struct ipc_reply_msg;
+struct ipc_grant;
 struct initramfs_entry;
 
 // initramfs.c
@@ -167,6 +170,7 @@ void            sleep(void*, struct spinlock*);
 void            userinit(void);
 int             kwait(uint64);
 void            wakeup(void*);
+void            wakeup_idle_cpus(void);
 void            yield(void);
 int             either_copyout(int user_dst, uint64 dst, void *src, uint64 len);
 int             either_copyin(void *dst, int user_src, uint64 src, uint64 len);
@@ -273,6 +277,10 @@ int             ipc_cap_resolve(struct proc *, int, uint32, struct ipc_endpoint 
 int             ipc_ep_attach_source(struct ipc_endpoint *, uint64);
 void            ipc_ep_detach_source(struct ipc_endpoint *);
 void            ipc_ep_notify(struct ipc_endpoint *, uint64);
+int             ipc_cap_retain_send(struct proc *, int, struct ipc_endpoint **, uint64 *, uint64 *);
+int             ipc_ep_retain_send(struct ipc_endpoint *, uint64);
+void            ipc_ep_release_send(struct ipc_endpoint *);
+int             ipc_kcall_grant(struct ipc_endpoint *, uint64, uint64, const struct ipc_request_msg *, struct ipc_reply_msg *, const struct ipc_grant *, int);
 
 // irq.c
 void            irqinit(void);

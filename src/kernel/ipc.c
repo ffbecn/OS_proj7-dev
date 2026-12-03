@@ -301,12 +301,13 @@ ep_wake_dead_queues(struct ipc_endpoint *ep)
 }
 
 // Deliver an asynchronous notification bitmask to ep (non-blocking, ISR-safe).
+// Returns 1 if a waiting receiver was transitioned to RUNNABLE.
 // Caller must hold ep->lock.
-static void
+static int
 ep_notify_locked(struct ipc_endpoint *ep, uint64 bits)
 {
   if(bits == 0)
-    return;
+    return 0;
 
   struct proc *r = recvq_pop(ep);
   if(r != 0){
@@ -323,8 +324,10 @@ ep_notify_locked(struct ipc_endpoint *ep, uint64 bits)
     r->ipc_ret = EIPC_OK;
     r->state = RUNNABLE;
     release(&r->lock);
+    return 1;
   } else {
     ep->notify_pending |= bits;
+    return 0;
   }
 }
 
@@ -382,9 +385,71 @@ ipc_ep_detach_source(struct ipc_endpoint *ep)
 void
 ipc_ep_notify(struct ipc_endpoint *ep, uint64 bits)
 {
+  int woke = 0;
   acquire(&ep->lock);
   if(ep->recv_refs > 0)
-    ep_notify_locked(ep, bits);
+    woke = ep_notify_locked(ep, bits);
+  release(&ep->lock);
+  if(woke)
+    wakeup_idle_cpus();
+}
+
+int
+ipc_cap_retain_send(struct proc *p, int cap, struct ipc_endpoint **ep_out,
+                    uint64 *ep_gen_out, uint64 *badge_out)
+{
+  struct ipc_endpoint *ep = 0;
+  uint64 badge = 0;
+  int rc = lookup_cap(p, cap, CAP_W, &ep, &badge);
+  if(rc < 0)
+    return rc;
+
+  acquire(&ep->lock);
+  if(ep->recv_refs == 0){
+    release(&ep->lock);
+    return EIPC_DEAD;
+  }
+  ep->refcnt++;
+  ep->send_refs++;
+  uint64 gen = ep->gen;
+  release(&ep->lock);
+
+  if(ep_out)
+    *ep_out = ep;
+  if(ep_gen_out)
+    *ep_gen_out = gen;
+  if(badge_out)
+    *badge_out = badge;
+  return EIPC_OK;
+}
+
+int
+ipc_ep_retain_send(struct ipc_endpoint *ep, uint64 ep_gen)
+{
+  if(ep == 0)
+    return EIPC_INVAL;
+  acquire(&ep->lock);
+  if(ep->gen != ep_gen || ep->recv_refs == 0){
+    release(&ep->lock);
+    return EIPC_DEAD;
+  }
+  ep->refcnt++;
+  ep->send_refs++;
+  release(&ep->lock);
+  return EIPC_OK;
+}
+
+void
+ipc_ep_release_send(struct ipc_endpoint *ep)
+{
+  if(ep == 0)
+    return;
+  acquire(&ep->lock);
+  ep->send_refs--;
+  ep->refcnt--;
+  ep_wake_dead_queues(ep);
+  if(ep->refcnt == 0)
+    ep->notify_pending = 0;
   release(&ep->lock);
 }
 
@@ -561,43 +626,38 @@ drain_and_clear_grants_locked(struct proc *self)
   memset(self->ipc_grants, 0, sizeof(self->ipc_grants));
 }
 
-// Core send / call / call_grant implementation.
+// Core send / call / call_grant engine shared by user syscalls and kernel IPC clients.
 static int
-do_ipc_send(struct proc *self, struct ipc_endpoint *ep, uint64 badge,
-            uint64 ureq_addr, int is_call, uint64 uresp_addr,
-            uint64 ugrants_addr, int ngrants)
+ipc_send_core(struct proc *self, struct ipc_endpoint *ep, uint64 ep_gen,
+              uint64 badge, const struct ipc_request_msg *req_in, int is_call,
+              struct ipc_reply_msg *resp_out,
+              const struct ipc_grant *grants_in, int ngrants)
 {
   if(ngrants < 0 || ngrants > NIPC_GRANTS)
     return EIPC_INVAL;
   if(!is_call && ngrants > 0)
     return EIPC_INVAL;
-  if(ngrants > 0 && ugrants_addr == 0)
+  if(ngrants > 0 && grants_in == 0)
     return EIPC_INVAL;
 
   struct ipc_grant kgrants[NIPC_GRANTS];
   memset(kgrants, 0, sizeof(kgrants));
-  if(ngrants > 0){
-    if(copyin(self->pagetable, (char *)kgrants, ugrants_addr,
-              (uint64)ngrants * sizeof(struct ipc_grant)) < 0)
+  for(int i = 0; i < ngrants; i++){
+    kgrants[i] = grants_in[i];
+    kgrants[i]._pad = 0;
+    if((kgrants[i].flags & ~IPC_GRANT_ALL) != 0)
       return EIPC_INVAL;
-    for(int i = 0; i < ngrants; i++){
-      kgrants[i]._pad = 0;
-      if((kgrants[i].flags & ~IPC_GRANT_ALL) != 0)
+    if(kgrants[i].flags == IPC_GRANT_NONE){
+      if(kgrants[i].len != 0)
         return EIPC_INVAL;
-      if(kgrants[i].flags == IPC_GRANT_NONE){
-        if(kgrants[i].len != 0)
-          return EIPC_INVAL;
-        kgrants[i].va = 0;
-      } else if(kgrants[i].len > 0){
-        if(kgrants[i].va >= MAXVA || (uint64)kgrants[i].len > MAXVA - kgrants[i].va)
-          return EIPC_INVAL;
-      }
+      kgrants[i].va = 0;
+    } else if(kgrants[i].len > 0){
+      if(kgrants[i].va >= MAXVA || (uint64)kgrants[i].len > MAXVA - kgrants[i].va)
+        return EIPC_INVAL;
     }
   }
 
-  struct ipc_request_msg kmsg;
-  if(copyin(self->pagetable, (char *)&kmsg, ureq_addr, sizeof(kmsg)) < 0)
-    return EIPC_INVAL;
+  struct ipc_request_msg kmsg = *req_in;
   if(kmsg.tag == IPC_TAG_NOTIFY)
     return EIPC_INVAL;
   kmsg.badge = badge;
@@ -614,7 +674,7 @@ do_ipc_send(struct proc *self, struct ipc_endpoint *ep, uint64 badge,
   }
 
   acquire(&ep->lock);
-  if(ep->recv_refs == 0){
+  if((ep_gen != 0 && ep->gen != ep_gen) || ep->recv_refs == 0){
     release(&ep->lock);
     return EIPC_DEAD;
   }
@@ -630,6 +690,7 @@ do_ipc_send(struct proc *self, struct ipc_endpoint *ep, uint64 badge,
       srv->state = RUNNABLE;
       release(&srv->lock);
       release(&ep->lock);
+      wakeup_idle_cpus();
       return EIPC_OK;
     }
   } else {
@@ -674,17 +735,14 @@ do_ipc_send(struct proc *self, struct ipc_endpoint *ep, uint64 badge,
 
       release(&srv->lock);
       release(&ep->lock);
+      wakeup_idle_cpus();
       // Only self->lock is held here (noff == 1), satisfying sched().
       sched();
       drain_and_clear_grants_locked(self);
       int ret = self->ipc_ret;
-      struct ipc_reply_msg resp = self->ipc_reply_buf;
+      if(ret == EIPC_OK && resp_out != 0)
+        *resp_out = self->ipc_reply_buf;
       release(&self->lock);
-
-      if(ret == EIPC_OK && uresp_addr != 0){
-        if(copyout(self->pagetable, uresp_addr, (char *)&resp, sizeof(resp)) < 0)
-          return EIPC_INVAL;
-      }
       return ret;
     }
   }
@@ -714,9 +772,50 @@ do_ipc_send(struct proc *self, struct ipc_endpoint *ep, uint64 badge,
   if(is_call)
     drain_and_clear_grants_locked(self);
   int ret = self->ipc_ret;
-  struct ipc_reply_msg resp = self->ipc_reply_buf;
+  if(is_call && ret == EIPC_OK && resp_out != 0)
+    *resp_out = self->ipc_reply_buf;
   release(&self->lock);
+  return ret;
+}
 
+int
+ipc_kcall_grant(struct ipc_endpoint *ep, uint64 ep_gen, uint64 badge,
+                const struct ipc_request_msg *req, struct ipc_reply_msg *resp,
+                const struct ipc_grant *grants, int ngrants)
+{
+  if(ep == 0 || req == 0 || resp == 0)
+    return EIPC_INVAL;
+  return ipc_send_core(myproc(), ep, ep_gen, badge, req, 1, resp, grants, ngrants);
+}
+
+// User syscall wrapper for send / call / call_grant.
+static int
+do_ipc_send(struct proc *self, struct ipc_endpoint *ep, uint64 badge,
+            uint64 ureq_addr, int is_call, uint64 uresp_addr,
+            uint64 ugrants_addr, int ngrants)
+{
+  if(ngrants < 0 || ngrants > NIPC_GRANTS)
+    return EIPC_INVAL;
+  if(!is_call && ngrants > 0)
+    return EIPC_INVAL;
+  if(ngrants > 0 && ugrants_addr == 0)
+    return EIPC_INVAL;
+
+  struct ipc_grant kgrants[NIPC_GRANTS];
+  if(ngrants > 0){
+    if(copyin(self->pagetable, (char *)kgrants, ugrants_addr,
+              (uint64)ngrants * sizeof(struct ipc_grant)) < 0)
+      return EIPC_INVAL;
+  }
+
+  struct ipc_request_msg kmsg;
+  if(copyin(self->pagetable, (char *)&kmsg, ureq_addr, sizeof(kmsg)) < 0)
+    return EIPC_INVAL;
+
+  struct ipc_reply_msg resp;
+  int ret = ipc_send_core(self, ep, 0, badge, &kmsg, is_call,
+                          (is_call && uresp_addr != 0) ? &resp : 0,
+                          ngrants > 0 ? kgrants : 0, ngrants);
   if(is_call && ret == EIPC_OK && uresp_addr != 0){
     if(copyout(self->pagetable, uresp_addr, (char *)&resp, sizeof(resp)) < 0)
       return EIPC_INVAL;
@@ -890,6 +989,8 @@ do_ipc_reply(struct proc *self, uint64 rcvid, uint64 ureply_addr)
     delivered = 1;
   }
   unlock_two_procs(self, caller);
+  if(delivered)
+    wakeup_idle_cpus();
 
   return delivered ? EIPC_OK : EIPC_DEAD;
 }
@@ -1232,7 +1333,9 @@ sys_ipc_notify(void)
     release(&ep->lock);
     return EIPC_DEAD;
   }
-  ep_notify_locked(ep, bits);
+  int woke = ep_notify_locked(ep, bits);
   release(&ep->lock);
+  if(woke)
+    wakeup_idle_cpus();
   return EIPC_OK;
 }
