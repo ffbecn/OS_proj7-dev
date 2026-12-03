@@ -31,12 +31,9 @@ hal_irq_claim(void)
 void
 hal_irq_complete(uint64 irq)
 {
-  // The virtio-pci interrupt is level-triggered and routed through
-  // the LS7A APIC, so it must be cleared there as well.  The UART is
-  // edge-triggered and needs no APIC clear.  Every interrupt is
-  // acknowledged at the EXTIOI.
-  if(irq & (1UL << VIRTIO0_IRQ))
-    apic_complete(1UL << VIRTIO0_IRQ);
+  // Clear latched interrupts at both the LS7A PCH-PIC (required for
+  // edge-triggered UART0_IRQ as well as virtio-pci) and EXTIOI.
+  apic_complete(irq);
   extioi_complete(irq);
 }
 
@@ -74,8 +71,7 @@ hal_irq_complete_on_hart(int hart, int irq, int reenable)
   if(irq <= 0 || irq >= 64)
     return;
   uint64 bit = 1UL << irq;
-  if(irq != UART0_IRQ)
-    apic_complete(bit);
+  apic_complete(bit);
   extioi_complete(bit);
   if(reenable){
     apic_enable_irq(irq);
