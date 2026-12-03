@@ -5,10 +5,9 @@ BUILD ?= ../build/$(ARCH)
 HOST_BUILD ?= ../build/host
 
 COMMON_OBJS = \
-  $K/console.o \
   $K/early_uart.o \
+  $K/cons_proxy.o \
   $K/printf.o \
-  $K/uart.o \
   $K/kalloc.o \
   $K/spinlock.o \
   $K/string.o \
@@ -200,7 +199,7 @@ $(BUILD)/$U/usys.o: $(BUILD)/$U/usys.S
 
 INITRAMFS_CPIO = $(BUILD)/initramfs.cpio
 INITRAMFS_STAGE = $(BUILD)/initramfs_stage
-INITRAMFS_BINS = init
+INITRAMFS_BINS = init consdrvd
 INITRAMFS_STAGED = $(addprefix $(INITRAMFS_STAGE)/, $(INITRAMFS_BINS))
 
 initramfs.cpio initramfs: $(INITRAMFS_CPIO)

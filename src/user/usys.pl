@@ -68,3 +68,6 @@ entry("irq_disable");
 entry("irq_ack");
 entry("dvmmap");
 entry("dvmunmap");
+entry("devinfo");
+entry("dev_register");
+entry("procdump");

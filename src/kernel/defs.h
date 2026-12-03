@@ -14,6 +14,7 @@ struct ipc_request_msg;
 struct ipc_reply_msg;
 struct ipc_grant;
 struct initramfs_entry;
+struct dev_info;
 
 // initramfs.c
 void            initramfsinit(void);
@@ -57,10 +58,8 @@ void            extioi_enable_irq(int);
 void            extioi_disable_irq(int);
 void            extioiinit(void);
 
-// console.c
-void            consoleinit(void);
-void            consoleintr(int);
-void            consputc(int);
+// cons_proxy.c
+void            cons_proxy_init(void);
 
 // early_uart.c
 void            early_uart_init(void);
@@ -218,15 +217,6 @@ void            trapinithart(void);
 extern struct spinlock tickslock;
 void            prepare_return(void);
 
-// uart.c
-void            uartinit(void);
-void            uartintr(void);
-int             uartwrite(char [], int);
-void            uartputc_sync(int);
-int             uartgetc(void);
-int             uart_rx_pending(void);
-int             uart_tx_pending(void);
-
 // vm.c
 void            kvminit(void);
 void            kvminithart(void);
@@ -286,11 +276,13 @@ int             ipc_kcall_grant(struct ipc_endpoint *, uint64, uint64, const str
 void            irqinit(void);
 int             irq_dispatch(int);
 void            irq_unbind_ep(struct ipc_endpoint *, uint64);
+int             irq_is_owner(int, struct proc *);
 
 // devmap.c
 void            devmap_init(struct proc *);
 void            devmap_cleanup(struct proc *, pagetable_t);
 int             hal_dev_mmio_allowed(uint64, uint64);
+int             hal_dev_info(int, struct dev_info *);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x)/sizeof((x)[0]))

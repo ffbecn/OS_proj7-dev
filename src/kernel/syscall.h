@@ -40,3 +40,6 @@
 #define SYS_ipc_grant_copy  39
 #define SYS_dvmmap          40
 #define SYS_dvmunmap        41
+#define SYS_devinfo         42
+#define SYS_dev_register    43
+#define SYS_procdump        44

@@ -12,7 +12,7 @@ void
 apicinit(void)
 {
   initlock(&apic_lock, "apic");
-  apic_enabled_mask = (0x1UL << UART0_IRQ) | (0x1UL << VIRTIO0_IRQ);
+  apic_enabled_mask = (0x1UL << VIRTIO0_IRQ);
 
   *(volatile uint64*)(LS7A_INT_MASK_REG) = ~apic_enabled_mask;
 

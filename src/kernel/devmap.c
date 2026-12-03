@@ -13,6 +13,7 @@
 #include "riscv.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "devdrv.h"
 #include "defs.h"
 
 void
@@ -176,4 +177,24 @@ sys_dvmunmap(void)
   }
 
   return (uint64)-1;
+}
+
+uint64
+sys_devinfo(void)
+{
+  int dev_id;
+  uint64 out_va;
+  argint(0, &dev_id);
+  argaddr(1, &out_va);
+
+  if(out_va == 0)
+    return (uint64)-1;
+
+  struct dev_info info;
+  if(hal_dev_info(dev_id, &info) < 0)
+    return (uint64)-1;
+
+  if(copyout(myproc()->pagetable, out_va, (char *)&info, sizeof(info)) < 0)
+    return (uint64)-1;
+  return 0;
 }

@@ -11,7 +11,7 @@ static uint64 extioi_enabled_mask;
 void extioi_init(void)
 {
     initlock(&extioi_lock, "extioi");
-    extioi_enabled_mask = (0x1UL << UART0_IRQ) | (0x1UL << VIRTIO0_IRQ);
+    extioi_enabled_mask = (0x1UL << VIRTIO0_IRQ);
 
     iocsr_writeq(extioi_enabled_mask,
                  LOONGARCH_IOCSR_EXTIOI_EN_BASE);

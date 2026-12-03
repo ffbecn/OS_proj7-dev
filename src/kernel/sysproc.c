@@ -7,6 +7,8 @@
 #include "proc.h"
 #include "vm.h"
 
+extern struct proc *initproc;
+
 uint64
 sys_exit(void)
 {
@@ -104,4 +106,14 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+uint64
+sys_procdump(void)
+{
+  struct proc *p = myproc();
+  if(p != initproc && !irq_is_owner(UART0_IRQ, p))
+    return (uint64)-1;
+  procdump();
+  return 0;
 }
